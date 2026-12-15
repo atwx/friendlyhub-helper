@@ -28,6 +28,10 @@ class OnlyFriendlyHubTest extends FunctionalTest
             'friendlyhub' => '%$' . FriendlyHubAuthenticator::class,
         ]]]]);
         $this->autoFollowRedirection = false;
+        // Sites with a Page class but without the CMS: the login page without a page around it.
+        if (!class_exists('SilverStripe\\CMS\\Controllers\\ModelAsController')) {
+            Security::config()->set('page_class', null);
+        }
     }
 
     public function testOffTheLoginPageStaysAsItIs(): void

@@ -60,3 +60,12 @@ SilverStripe\Core\Injector\Injector:
     properties:
       Middlewares:
         FriendlyHubSessionMiddleware: '%$Atwx\FriendlyHub\Control\SessionMiddleware'
+---
+Name: friendlyhub-helper-tenancy
+Only:
+  classexists: 'Atwx\Tenancy\Model\Tenant'
+---
+# A tenant created while signed in with friendlyhub is assigned there (TenantCreatedReporter).
+Atwx\Tenancy\Model\Tenant:
+  extensions:
+    - Atwx\FriendlyHub\Tenancy\TenantCreatedReporter

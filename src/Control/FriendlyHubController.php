@@ -68,6 +68,13 @@ class FriendlyHubController extends Controller
      */
     private static bool $only_friendlyhub = false;
 
+    /**
+     * One role per person: friendlyhub's administration offers a choice of one instead of boxes. Should
+     * several grants (person, group, all members) still give several, the site applies them as always (e.g.
+     * TenancyRoles: the strongest).
+     */
+    private static bool $single_role = false;
+
     public static function loginLink(string $backURL = '', bool $remember = false): string
     {
         $query = array_filter(['BackURL' => $backURL, 'Remember' => $remember ? '1' : '']);
@@ -163,7 +170,12 @@ class FriendlyHubController extends Controller
         $sid = (string) ($claims['sid'] ?? '');
         $session->set(self::SESSION_SID_KEY, $sid);
         $session->set(self::SESSION_ID_TOKEN_KEY, $this->lastIdToken);
-        $session->set(self::SESSION_SIGNED_IN_KEY, ['at' => time(), 'remember' => $remember]);
+        // The friendlyhub tenant of the sign-in: a tenant created here is reported for it (TenantCreatedReporter).
+        $session->set(self::SESSION_SIGNED_IN_KEY, [
+            'at' => time(),
+            'remember' => $remember,
+            'tenant_id' => (int) ($claims['tenant_id'] ?? 0),
+        ]);
         FriendlyHubSession::start($member, $sid);
         Injector::inst()->get(IdentityStore::class)->logIn($member, $remember, $request);
         return $this->redirect((string) ($pending['back'] ?: Director::baseURL()));
@@ -224,7 +236,10 @@ class FriendlyHubController extends Controller
     public function roles(HTTPRequest $request): HTTPResponse
     {
         return $this->directory($request, 'role-directory', static function (): array {
-            return ['roles' => array_values(Injector::inst()->get(AppRoles::class)->roles())];
+            return [
+                'roles' => array_values(Injector::inst()->get(AppRoles::class)->roles()),
+                'single_role' => (bool) static::config()->get('single_role'),
+            ];
         });
     }
 

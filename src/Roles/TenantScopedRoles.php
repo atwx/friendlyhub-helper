@@ -13,9 +13,12 @@ use SilverStripe\Security\Member;
 interface TenantScopedRoles extends AppRoles
 {
     /**
-     * Takes away the member's memberships in all tenants but these (keys); none left with an empty list.
+     * Takes away the member's memberships in all tenants but these (keys); none left with an empty list. With
+     * $managed only memberships in those tenants (the ones friendlyhub knows) are taken away: a tenant someone
+     * created on the site and friendlyhub has not assigned yet stays.
      *
      * @param list<string> $keys
+     * @param list<string>|null $managed
      */
-    public function keepOnly(Member $member, array $keys): void;
+    public function keepOnly(Member $member, array $keys, ?array $managed = null): void;
 }

@@ -349,12 +349,16 @@ class LoginFlowTest extends SapphireTest
         $this->assertSame(401, $controller->spaces($request)->getStatusCode());
 
         $controller->purpose = 'role-directory';
+        FriendlyHubController::config()->set('single_role', false);
         $response = $controller->roles($request);
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame([
             ['key' => 'redaktion', 'title' => 'Redaktion', 'admin' => false],
             ['key' => 'shop', 'title' => 'Shop-Verwaltung', 'admin' => false],
         ], json_decode($response->getBody(), true)['roles']);
+        $this->assertFalse(json_decode($response->getBody(), true)['single_role']);
+        FriendlyHubController::config()->set('single_role', true);
+        $this->assertTrue(json_decode($controller->roles($request)->getBody(), true)['single_role']);
 
         $controller->purpose = 'space-directory';
         $this->assertSame(

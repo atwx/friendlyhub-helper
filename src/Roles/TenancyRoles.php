@@ -35,11 +35,23 @@ class TenancyRoles implements TenantScopedRoles
      */
     private static array $ranking = [];
 
+    /**
+     * Roles that give full administration (e.g. creating tenants): friendlyhub lets only the administration of its
+     * tenant give them (reported with admin: true).
+     *
+     * @var list<string>
+     */
+    private static array $admin_roles = [];
+
     public function roles(): array
     {
         $labels = TenantMembership::roleOptions();
         return array_map(
-            static fn (string $key): array => ['key' => $key, 'title' => (string) ($labels[$key] ?? $key)],
+            static fn (string $key): array => [
+                'key' => $key,
+                'title' => (string) ($labels[$key] ?? $key),
+                'admin' => in_array($key, (array) static::config()->get('admin_roles'), true),
+            ],
             $this->ranking()
         );
     }
@@ -92,16 +104,23 @@ class TenancyRoles implements TenantScopedRoles
     private function removeWhatFriendlyHubNoLongerGives(Member $member, array $claims): void
     {
         if (is_array($claims['all_app_tenants'] ?? null)) {
-            $this->keepOnly($member, array_values(array_filter($claims['all_app_tenants'], 'is_string')));
+            $managed = is_array($claims['managed_app_tenants'] ?? null)
+                ? array_values(array_filter($claims['managed_app_tenants'], 'is_string'))
+                : null;
+            $this->keepOnly($member, array_values(array_filter($claims['all_app_tenants'], 'is_string')), $managed);
         }
     }
 
-    public function keepOnly(Member $member, array $keys): void
+    public function keepOnly(Member $member, array $keys, ?array $managed = null): void
     {
         $keep = $keys;
-        TenantScope::withoutScope(function () use ($member, $keep): void {
+        TenantScope::withoutScope(function () use ($member, $keep, $managed): void {
             foreach (TenantMembership::get()->filter('MemberID', (int) $member->ID) as $membership) {
-                if (!in_array((string) $membership->Tenant()->Slug, $keep, true)) {
+                $slug = (string) $membership->Tenant()->Slug;
+                if ($managed !== null && !in_array($slug, $managed, true)) {
+                    continue;
+                }
+                if (!in_array($slug, $keep, true)) {
                     $this->warnIfLastOwner($membership, null);
                     $membership->extend('onBeforeFriendlyHubRemove');
                     $membership->delete();

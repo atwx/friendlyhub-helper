@@ -109,7 +109,23 @@ Atwx\FriendlyHub\Roles\TenancyRoles:
 ```
 
 friendlyhub also names all of the site's tenants the person may use, through any of their friendlyhub
-tenants (`all_app_tenants`); `TenancyRoles` takes away their memberships in every other tenant.
+tenants (`all_app_tenants`), and all the site's tenants it knows at all (`managed_app_tenants`);
+`TenancyRoles` takes away their memberships in the other tenants it knows. A tenant created on the site
+that friendlyhub does not know yet stays.
+
+Roles that give full administration (creating tenants) are marked as such (`admin_roles`); friendlyhub lets
+only the administration of its tenant give them. The friendly apps use four roles:
+
+```yaml
+Atwx\FriendlyHub\Roles\TenancyRoles:
+  ranking: [admin, owner, editor, viewer]   # Admin, Verwaltung, Bearbeitung, Betrachter
+  admin_roles: [admin]
+```
+
+**New tenants:** a tenant someone creates on the site while signed in with friendlyhub is reported to
+friendlyhub (`TenantCreatedReporter`, at `friendlyhub_app_tenant_endpoint` with the site's client
+credentials). friendlyhub assigns it to the friendlyhub tenant of that sign-in if the person has an admin
+role of the site there, so its administration can give people access.
 
 **Other products:** implement `Atwx\FriendlyHub\Roles\AppRoles` (`roles()` lists them, `apply()` sets
 them) and register it the same way.
@@ -154,6 +170,19 @@ verified ID token claims: `sub`, `email`, `app_tenant` (the site's tenant key, w
 `app_tenants` (the site's tenants assigned to the friendlyhub tenant, when it did not), `tenant_id`,
 `tenant_name`, `tenant_role` (the person's role in the friendlyhub tenant, e.g. `owner` or `viewer`), `roles`,
 `spaces` and `all_spaces`. It runs after the roles and spaces have been applied, for anything beyond them.
+
+## One role or several
+
+friendlyhub offers the roles as boxes (several per person). For a site where a person has one role (e.g. the
+four tenant roles of the friendly apps) it offers a choice of one instead:
+
+```yaml
+Atwx\FriendlyHub\Control\FriendlyHubController:
+  single_role: true
+```
+
+Roles from several grants (the person, a group, all members) can still add up; the site applies them as
+always (TenancyRoles: the strongest).
 
 ## Add or replace
 

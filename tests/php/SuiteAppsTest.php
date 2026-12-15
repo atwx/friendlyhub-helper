@@ -56,7 +56,12 @@ class SuiteAppsTest extends SapphireTest
         SuiteApps::singleton()->remember($member, self::CLAIMS);
         $this->logInAs(Member::get()->byID($member->ID));
         $apps = (new SuiteAppsFilter())->filter($suite, 'friendlyplay');
-        $this->assertSame(['friendlyplay', 'friendlyhub', 'friendlychat'], array_keys($apps), 'not friendlyboard');
+        $this->assertSame(['friendlyhub', 'friendlychat', 'friendlyplay'], array_keys($apps), 'not friendlyboard; friendlyhub first, then by name');
+        $this->assertSame(
+            array_keys($apps),
+            array_keys((new SuiteAppsFilter())->filter($suite, 'friendlychat')),
+            'the same order in every app'
+        );
         $this->assertArrayNotHasKey('url', $apps['friendlyplay'], 'the current app links nowhere');
         $this->assertSame('hub.svg', $apps['friendlyhub']['logo'], 'the suite logo without a reported icon');
         $this->assertSame('https://chat.example.org/friendlyhub/login', $apps['friendlychat']['url']);

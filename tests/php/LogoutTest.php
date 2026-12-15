@@ -55,7 +55,7 @@ class LogoutTestRoles implements TenantScopedRoles
         $this->calls[] = ['apply', $roles];
     }
 
-    public function keepOnly(Member $member, array $keys): void
+    public function keepOnly(Member $member, array $keys, ?array $managed = null): void
     {
         $this->calls[] = ['keepOnly', $keys];
     }
@@ -234,5 +234,19 @@ class LogoutTest extends SapphireTest
     {
         $this->assertStringEndsWith('friendlyhub/login?BackURL=%2Fa&Remember=1', FriendlyHubController::loginLink('/a', true));
         $this->assertStringEndsWith('friendlyhub/login', FriendlyHubController::loginLink());
+    }
+
+    public function testANewSignInInAnEndedSessionCountsAgainSoThereIsNoLoop(): void
+    {
+        $member = $this->member('sub-l6');
+        FriendlyHubSession::start($member, 'sid-again');
+        // Other roles in friendlyhub: the app session ends so that the next sign-in brings them ...
+        $this->backchannel(['sub' => 'sub-l6', 'sid' => 'sid-again']);
+        $this->assertTrue(FriendlyHubSession::isRevoked('sid-again', (int) $member->ID));
+        // ... which comes in the same friendlyhub session.
+        FriendlyHubSession::start($member, 'sid-again');
+        $this->assertFalse(FriendlyHubSession::isRevoked('sid-again', (int) $member->ID));
+        $this->assertSame(200, $this->through($this->signedInRequest($member, 'sid-again', time(), false))->getStatusCode());
+        $this->assertNotNull(Security::getCurrentUser(), 'stays signed in');
     }
 }

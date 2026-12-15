@@ -45,9 +45,18 @@ class FriendlyHubSession extends DataObject
         }
         $before = date('Y-m-d H:i:s', DBDatetime::now()->getTimestamp() - static::config()->get('keep_days') * 86400);
         static::get()->filter(['MemberID' => (int) $member->ID, 'Created:LessThan' => $before])->removeAll();
-        if (!static::get()->filter(['SID' => $sid, 'MemberID' => (int) $member->ID])->exists()) {
-            static::create(['SID' => $sid, 'MemberID' => (int) $member->ID, 'Revoked' => false])->write();
+        // A new sign-in in a friendlyhub session that ended here before (e.g. after other roles were given, which
+        // signs people out so the next sign-in brings them): friendlyhub just confirmed it with fresh tokens, so it
+        // counts again. Left ended, the next request would sign the person out again, in a loop.
+        $session = static::get()->filter(['SID' => $sid, 'MemberID' => (int) $member->ID])->first();
+        if ($session instanceof static) {
+            if ($session->Revoked) {
+                $session->Revoked = false;
+                $session->write();
+            }
+            return;
         }
+        static::create(['SID' => $sid, 'MemberID' => (int) $member->ID, 'Revoked' => false])->write();
     }
 
     public static function isRevoked(string $sid, int $memberID): bool

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Atwx\FriendlyHub\Tests;
 
+use Atwx\FriendlyHub\Control\FriendlyHubController;
+use Atwx\FriendlyHub\Oidc\Http;
+use Atwx\FriendlyHub\Oidc\OidcClient;
+use SilverStripe\Core\Environment;
 use Atwx\FriendlyHub\Roles\TenancyRoles;
 use Atwx\FriendlyHub\Tenancy\TenancyAppTenants;
 use Atwx\FriendlyHub\Tenancy\TenantChooser;
@@ -32,6 +36,8 @@ class TenancyTest extends SapphireTest
             $this->markTestSkipped('atwx/silverstripe-tenancy is not installed.');
         }
         parent::setUp();
+        // The roles of the tests, whatever the site configures.
+        TenantMembership::config()->set('roles', ['owner' => 'Verwaltung', 'editor' => 'Bearbeitung', 'viewer' => 'Nur lesen']);
         TenancyRoles::config()->set('ranking', ['owner', 'editor', 'viewer']);
     }
 
@@ -129,5 +135,75 @@ class TenancyTest extends SapphireTest
         $roles->apply($member, ['editor'], ['app_tenant' => 'atw', 'all_app_tenants' => ['atw']]);
         $this->assertNull($this->role($nexum, $member), 'no longer named: taken away');
         $this->assertSame('editor', $this->role($atw, $member));
+    }
+
+    public function testOnlyTenantsFriendlyHubManagesAreTakenAway(): void
+    {
+        $atw = $this->tenant('atw');
+        $own = $this->tenant('eigener');
+        $member = $this->member();
+        $roles = TenancyRoles::singleton();
+        $roles->apply($member, ['viewer'], ['app_tenant' => 'atw']);
+        $roles->apply($member, ['owner'], ['app_tenant' => 'eigener']);
+
+        // "eigener" was created on the site and is not assigned in friendlyhub (yet): it stays.
+        $roles->apply($member, ['viewer'], ['app_tenant' => 'atw', 'all_app_tenants' => ['atw'], 'managed_app_tenants' => ['atw']]);
+        $this->assertSame('owner', $this->role($own, $member));
+
+        // Assigned, but no longer named for the person: it goes.
+        $roles->apply($member, ['viewer'], ['app_tenant' => 'atw', 'all_app_tenants' => ['atw'], 'managed_app_tenants' => ['atw', 'eigener']]);
+        $this->assertNull($this->role($own, $member));
+        $this->assertSame('viewer', $this->role($atw, $member));
+    }
+
+    public function testAdminRolesAreReportedAsSuch(): void
+    {
+        TenancyRoles::config()->set('admin_roles', ['owner']);
+        $roles = array_column(TenancyRoles::singleton()->roles(), 'admin', 'key');
+        $this->assertSame(['owner' => true, 'editor' => false, 'viewer' => false], $roles);
+    }
+
+    public function testATenantCreatedWhileSignedInWithFriendlyHubIsReported(): void
+    {
+        Environment::setEnv('FRIENDLYHUB_ISSUER', 'https://hub.example.org');
+        Environment::setEnv('FRIENDLYHUB_CLIENT_ID', 'friendlyplay');
+        Environment::setEnv('FRIENDLYHUB_CLIENT_SECRET', 'secret');
+        Environment::setEnv('FRIENDLYHUB_TENANT_ID', '');
+        Injector::inst()->load([OidcClient::class => ['class' => LogoutTestClient::class]]);
+        $http = new class extends Http {
+            public array $calls = [];
+
+            public function request(string $url, ?array $form = null, ?array $basicAuth = null, ?string $bearer = null): array
+            {
+                $this->calls[] = [$url, $form, $basicAuth];
+                return [201, '{"assigned":true}'];
+            }
+        };
+        Injector::inst()->registerService($http, Http::class);
+
+        $member = $this->member();
+        $member->setField('FriendlyHubSubject', 'sub-new');
+        $member->write();
+        $controller = new Controller();
+        $request = new HTTPRequest('POST', 'mandanten/EditForm');
+        $request->setSession(new Session([]));
+        $request->getSession()->set(FriendlyHubController::SESSION_SIGNED_IN_KEY, ['at' => time(), 'remember' => false, 'tenant_id' => 7]);
+        $controller->setRequest($request);
+        $controller->pushCurrent();
+        try {
+            $this->logInAs($member);
+            $tenant = $this->tenant('neu');
+            $this->assertCount(1, $http->calls);
+            [$url, $form, $auth] = $http->calls[0];
+            $this->assertSame('https://hub.example.org/oidc/friendlyhub_app_tenant_endpoint', $url);
+            $this->assertSame(['key' => 'neu', 'title' => 'NEU', 'tenant_id' => '7', 'sub' => 'sub-new'], $form);
+            $this->assertSame(['friendlyplay', 'secret'], $auth);
+
+            $tenant->Title = 'Umbenannt';
+            $tenant->write();
+            $this->assertCount(1, $http->calls, 'only new tenants');
+        } finally {
+            $controller->popCurrent();
+        }
     }
 }

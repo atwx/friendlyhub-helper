@@ -44,10 +44,13 @@ class Grants
         $keep = is_array($claims['all_app_tenants'] ?? null)
             ? array_values(array_filter($claims['all_app_tenants'], 'is_string'))
             : null;
+        $managed = is_array($claims['managed_app_tenants'] ?? null)
+            ? array_values(array_filter($claims['managed_app_tenants'], 'is_string'))
+            : null;
         if (($claims['has_access'] ?? true) === false) {
             $roles = Injector::inst()->get(AppRoles::class);
             if ($roles instanceof TenantScopedRoles) {
-                $roles->keepOnly($member, []);
+                $roles->keepOnly($member, [], $managed);
             } else {
                 $this->takeAway($member, $claims);
             }
@@ -55,7 +58,7 @@ class Grants
         }
         $roles = Injector::inst()->get(AppRoles::class);
         if ($keep !== null && $roles instanceof TenantScopedRoles) {
-            $roles->keepOnly($member, $keep);
+            $roles->keepOnly($member, $keep, $managed);
         }
     }
 }
