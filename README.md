@@ -157,10 +157,21 @@ verified ID token claims: `sub`, `email`, `app_tenant` (the site's tenant key, w
 
 ## Add or replace
 
-*Add* is the default: a "Sign in with friendlyhub" button on the Silverstripe login page.
+*Add* is the default: a "Sign in with friendlyhub" button on the Silverstripe login page (with
+*Keep me signed in*).
 
-*Replace* (not yet tested): drop the other authenticators from the project config so only this
-one remains, and keep an emergency way in (a local admin) before you rely on it.
+*Replace:* the login page is friendlyhub. Opening it sends people straight to friendlyhub, the other ways to
+log in are hidden; friendlyhub's login page names the site with a link back (`/friendlyhub/cancel`, which
+shows the site's login page once with only the friendlyhub button instead of sending people back again; the
+same after a failed sign-in).
+
+```yaml
+Atwx\FriendlyHub\Control\FriendlyHubController:
+  only_friendlyhub: true
+```
+
+Emergency access: `Security/login?local=1` shows the full login page (e.g. for a local administrator when
+friendlyhub is down). Silvergate's login does not use the login page and keeps working.
 
 ## Behaviour
 

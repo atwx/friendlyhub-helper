@@ -16,6 +16,10 @@ SilverStripe\Security\Member:
 SilverStripe\Security\MemberAuthenticator\LogoutHandler:
   extensions:
     - Atwx\FriendlyHub\Security\NetworkLogoutExtension
+# With FriendlyHubController.only_friendlyhub the login page sends people to friendlyhub.
+SilverStripe\Security\Security:
+  extensions:
+    - Atwx\FriendlyHub\Security\OnlyFriendlyHubExtension
 SilverStripe\Core\Injector\Injector:
   # Replace with the site's own implementation when it has tenants.
   Atwx\FriendlyHub\Tenancy\AppTenants:

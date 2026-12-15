@@ -33,9 +33,10 @@ class AppInfo
      * `login` starts the sign-in with friendlyhub; friendlyhub links its list of apps there, so that people who
      * are signed in to friendlyhub arrive signed in.
      *
-     * `backchannel_logout` and `post_logout` let friendlyhub fill in the addresses for signing out.
+     * `backchannel_logout` and `post_logout` let friendlyhub fill in the addresses for signing out; `cancel` is
+     * where its login page links back to ("back to the site") without a loop to friendlyhub.
      *
-     * @return array{title:string,description:string,icon:string,url:string,login:string,backchannel_logout:string,post_logout:string}
+     * @return array{title:string,description:string,icon:string,url:string,login:string,cancel:string,backchannel_logout:string,post_logout:string}
      */
     public function info(): array
     {
@@ -47,6 +48,7 @@ class AppInfo
             'url' => Director::absoluteBaseURL(),
             'login' => Director::absoluteURL('friendlyhub/login'),
             'backchannel_logout' => Director::absoluteURL('friendlyhub/backchannel'),
+            'cancel' => Director::absoluteURL('friendlyhub/cancel'),
             'post_logout' => NetworkLogoutExtension::postLogoutRedirectURI(),
         ];
     }

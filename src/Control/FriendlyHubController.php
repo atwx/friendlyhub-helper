@@ -13,6 +13,7 @@ use Atwx\FriendlyHub\Oidc\Settings;
 use Atwx\FriendlyHub\Roles\AppRoles;
 use Atwx\FriendlyHub\Security\Grants;
 use Atwx\FriendlyHub\Security\MemberProvisioner;
+use Atwx\FriendlyHub\Security\OnlyFriendlyHubExtension;
 use Atwx\FriendlyHub\Spaces\AppSpaces;
 use Atwx\FriendlyHub\Tenancy\AppTenants;
 use Atwx\FriendlyHub\Tenancy\TenantChooser;
@@ -48,7 +49,7 @@ class FriendlyHubController extends Controller
     /** Seconds a started sign-in stays valid. */
     private const LIFETIME = 600;
 
-    private static array $allowed_actions = ['login', 'callback', 'backchannel', 'tenants', 'roles', 'spaces', 'app'];
+    private static array $allowed_actions = ['login', 'callback', 'cancel', 'backchannel', 'tenants', 'roles', 'spaces', 'app'];
 
     /**
      * Always stay signed in (Silverstripe's "remember me"), whatever the person chooses.
@@ -60,6 +61,12 @@ class FriendlyHubController extends Controller
      * renewed without a password while the friendlyhub session lasts).
      */
     private static bool $allow_remember = true;
+
+    /**
+     * The login page is friendlyhub: it sends people there right away and hides the other ways to log in
+     * (OnlyFriendlyHubExtension; emergency access with Security/login?local=1).
+     */
+    private static bool $only_friendlyhub = false;
 
     public static function loginLink(string $backURL = '', bool $remember = false): string
     {
@@ -93,6 +100,16 @@ class FriendlyHubController extends Controller
             'expires' => time() + self::LIFETIME,
         ]);
         return $this->redirect($auth['url']);
+    }
+
+    /**
+     * Back from friendlyhub's login page without signing in ("back to the site"): the site's login page is
+     * shown once instead of sending the person to friendlyhub again.
+     */
+    public function cancel(HTTPRequest $request): HTTPResponse
+    {
+        $request->getSession()->set(OnlyFriendlyHubExtension::CANCELLED_KEY, true);
+        return $this->redirect($this->safeBackURL((string) $request->getVar('BackURL')) ?: Director::baseURL());
     }
 
     public function callback(HTTPRequest $request): HTTPResponse
@@ -309,6 +326,8 @@ class FriendlyHubController extends Controller
         $message = $providerError
             ? _t(self::class . '.DENIED', 'friendlyhub did not allow the sign-in. You may not have access to this app yet.')
             : _t(self::class . '.FAILED', 'Signing in with friendlyhub did not work. Please try again.');
+        // With only_friendlyhub the login page then shows the message instead of going to friendlyhub again.
+        $request->getSession()->set(OnlyFriendlyHubExtension::CANCELLED_KEY, true);
         $request->getSession()
             ->set('Security.Message.message', $message)
             ->set('Security.Message.type', ValidationResult::TYPE_ERROR)
