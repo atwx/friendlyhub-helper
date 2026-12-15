@@ -1,6 +1,7 @@
 en:
   Atwx\FriendlyHub\Security\FriendlyHubLoginForm:
     BUTTON: 'Sign in with friendlyhub'
+    REMEMBER: 'Keep me signed in'
   Atwx\FriendlyHub\Control\FriendlyHubController:
     DENIED: 'friendlyhub did not allow the sign-in. You may not have access to this app yet.'
     FAILED: 'Signing in with friendlyhub did not work. Please try again.'

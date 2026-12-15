@@ -25,7 +25,7 @@ use SilverStripe\Security\Member;
  * Hooks on the membership for what the site keeps beside the role: `onBeforeFriendlyHubCreate()` before a new
  * membership is written, `onBeforeFriendlyHubRemove()` before one is deleted.
  */
-class TenancyRoles implements AppRoles
+class TenancyRoles implements TenantScopedRoles
 {
     use Configurable;
     use Injectable;
@@ -91,10 +91,14 @@ class TenancyRoles implements AppRoles
      */
     private function removeWhatFriendlyHubNoLongerGives(Member $member, array $claims): void
     {
-        if (!is_array($claims['all_app_tenants'] ?? null)) {
-            return;
+        if (is_array($claims['all_app_tenants'] ?? null)) {
+            $this->keepOnly($member, array_values(array_filter($claims['all_app_tenants'], 'is_string')));
         }
-        $keep = array_values(array_filter($claims['all_app_tenants'], 'is_string'));
+    }
+
+    public function keepOnly(Member $member, array $keys): void
+    {
+        $keep = $keys;
         TenantScope::withoutScope(function () use ($member, $keep): void {
             foreach (TenantMembership::get()->filter('MemberID', (int) $member->ID) as $membership) {
                 if (!in_array((string) $membership->Tenant()->Slug, $keep, true)) {

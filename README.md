@@ -183,13 +183,27 @@ one remains, and keep an emergency way in (a local admin) before you rely on it.
 Atwx\FriendlyHub\Security\MemberProvisioner:
   allow_provisioning: false   # only members that are already linked may sign in
 Atwx\FriendlyHub\Control\FriendlyHubController:
-  remember_login: true        # "keep me signed in"
+  remember_login: true        # always "keep me signed in"
+  allow_remember: false       # no "Keep me signed in" checkbox next to the button
 ```
 
-## Not yet implemented
+## Sessions and signing out
 
-Logout at friendlyhub (RP-initiated) and back-channel logout. The friendlyhub `sid` is stored in the
-session (`FriendlyHubController::SESSION_SID_KEY`) for the logout work.
+- **Length:** a sign-in lasts at most 8 hours (`SessionMiddleware.max_session_hours`), unless the person
+  ticked *Keep me signed in* (then Silverstripe's "remember me"). After that a page request goes through the
+  sign-in again, which needs no password while the friendlyhub session lasts.
+- **Network-wide sign-out:** signing out here sends the person to friendlyhub's `end_session_endpoint` (with
+  the ID token as `id_token_hint`, so friendlyhub does not ask again); friendlyhub ends its session and sends
+  every app of it a back-channel logout, then the person comes back to
+  `FRIENDLYHUB_POST_LOGOUT_REDIRECT_URI` (default: the site's address). Off with
+  `Atwx\FriendlyHub\Security\NetworkLogoutExtension.network_logout: false`.
+- **Back-channel logout** at `/friendlyhub/backchannel`: friendlyhub ends one session (`sid`) or, when it took
+  access away (`access_changed`), all sessions of the person; "remember me" logins are cleared and the
+  person's next request here is signed out (`FriendlyHubSession`, `SessionMiddleware`). With access taken away
+  the roles and spaces go too: everything when none is left (`has_access: false`), otherwise the memberships
+  in tenants no longer named (`all_app_tenants`, roles implementing `TenantScopedRoles` such as
+  `TenancyRoles`).
+- friendlyhub fills in the back-channel and post-logout addresses itself from `/friendlyhub/app`.
 
 ## Tests
 

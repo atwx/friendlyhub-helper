@@ -14,6 +14,10 @@ use Psr\SimpleCache\CacheInterface;
  */
 class OidcClient
 {
+    public const LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
+
+    private string $lastIdToken = '';
+
     use Injectable;
 
     public function __construct(
@@ -90,6 +94,7 @@ class OidcClient
             throw new OidcException('Token exchange failed (HTTP ' . $status . ').');
         }
         $claims = $this->validateIdToken($tokens['id_token'], $nonce);
+        $this->lastIdToken = $tokens['id_token'];
         if ($appTenantKey !== null && $appTenantKey !== '') {
             if (!hash_equals($appTenantKey, (string) ($claims['app_tenant'] ?? ''))) {
                 throw new OidcException('ID token belongs to another tenant.');
@@ -119,6 +124,38 @@ class OidcClient
             throw new OidcException('Token already used.');
         }
         $cache->set($key, 1, 600);
+    }
+
+    /**
+     * The ID token of the last claimsForCode() (kept for the logout at friendlyhub, as id_token_hint).
+     */
+    public function lastIdToken(): string
+    {
+        return $this->lastIdToken;
+    }
+
+    /**
+     * A back-channel logout token of friendlyhub (OpenID Connect Back-Channel Logout 1.0): signed for this client,
+     * with the logout event, sub or sid, no nonce, recent and single-use.
+     */
+    public function validateLogoutToken(string $jwt): array
+    {
+        $claims = $this->validateIdToken($jwt, null);
+        $events = $claims['events'] ?? null;
+        if (!is_array($events) || !array_key_exists(self::LOGOUT_EVENT, $events)
+            || array_key_exists('nonce', $claims)
+            || abs(time() - (int) $claims['iat']) > 300
+            || !is_string($claims['jti'] ?? null) || $claims['jti'] === ''
+        ) {
+            throw new OidcException('Not a logout token.');
+        }
+        $cache = $this->cache();
+        $key = 'friendlyhub_jti_' . hash('sha256', $claims['jti']);
+        if ($cache->has($key)) {
+            throw new OidcException('Token already used.');
+        }
+        $cache->set($key, 1, 600);
+        return $claims;
     }
 
     public function validateIdToken(string $jwt, ?string $nonce): array

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Atwx\FriendlyHub\App;
 
+use Atwx\FriendlyHub\Security\NetworkLogoutExtension;
 use SilverStripe\Control\Director;
 use SilverStripe\Core\Config\Configurable;
 use SilverStripe\Core\Injector\Injectable;
@@ -32,7 +33,9 @@ class AppInfo
      * `login` starts the sign-in with friendlyhub; friendlyhub links its list of apps there, so that people who
      * are signed in to friendlyhub arrive signed in.
      *
-     * @return array{title:string,description:string,icon:string,url:string,login:string}
+     * `backchannel_logout` and `post_logout` let friendlyhub fill in the addresses for signing out.
+     *
+     * @return array{title:string,description:string,icon:string,url:string,login:string,backchannel_logout:string,post_logout:string}
      */
     public function info(): array
     {
@@ -43,6 +46,8 @@ class AppInfo
             'icon' => $this->iconURL(trim((string) $config->get('icon'))),
             'url' => Director::absoluteBaseURL(),
             'login' => Director::absoluteURL('friendlyhub/login'),
+            'backchannel_logout' => Director::absoluteURL('friendlyhub/backchannel'),
+            'post_logout' => NetworkLogoutExtension::postLogoutRedirectURI(),
         ];
     }
 

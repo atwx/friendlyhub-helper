@@ -1,6 +1,7 @@
 de:
   Atwx\FriendlyHub\Security\FriendlyHubLoginForm:
     BUTTON: 'Mit friendlyhub anmelden'
+    REMEMBER: 'Angemeldet bleiben'
   Atwx\FriendlyHub\Control\FriendlyHubController:
     DENIED: 'friendlyhub hat die Anmeldung nicht erlaubt. Möglicherweise hast du noch keinen Zugang zu dieser App.'
     FAILED: 'Die Anmeldung mit friendlyhub hat nicht geklappt. Bitte versuche es noch einmal.'

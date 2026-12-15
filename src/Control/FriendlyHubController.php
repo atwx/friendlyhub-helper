@@ -6,10 +6,12 @@ namespace Atwx\FriendlyHub\Control;
 
 use Atwx\FriendlyHub\App\AppInfo;
 use Atwx\FriendlyHub\App\SuiteApps;
+use Atwx\FriendlyHub\Model\FriendlyHubSession;
 use Atwx\FriendlyHub\Oidc\OidcClient;
 use Atwx\FriendlyHub\Oidc\OidcException;
 use Atwx\FriendlyHub\Oidc\Settings;
 use Atwx\FriendlyHub\Roles\AppRoles;
+use Atwx\FriendlyHub\Security\Grants;
 use Atwx\FriendlyHub\Security\MemberProvisioner;
 use Atwx\FriendlyHub\Spaces\AppSpaces;
 use Atwx\FriendlyHub\Tenancy\AppTenants;
@@ -21,6 +23,7 @@ use SilverStripe\Control\HTTPResponse;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\Security\Member;
+use SilverStripe\Security\RememberLoginHash;
 use SilverStripe\Security\IdentityStore;
 use SilverStripe\Security\Security;
 use Throwable;
@@ -33,20 +36,35 @@ class FriendlyHubController extends Controller
 {
     public const SESSION_KEY = 'FriendlyHub.Login';
 
-    /** Session key with the `sid` of the FriendlyHub session (for later logout handling). */
+    /** Session key with the `sid` of the friendlyhub session (back-channel and network-wide logout). */
     public const SESSION_SID_KEY = 'FriendlyHub.SID';
+
+    /** Session key with the ID token of the sign-in (id_token_hint for the logout at friendlyhub). */
+    public const SESSION_ID_TOKEN_KEY = 'FriendlyHub.IDToken';
+
+    /** Session key with the time of the sign-in and whether the person chose to stay signed in. */
+    public const SESSION_SIGNED_IN_KEY = 'FriendlyHub.SignedIn';
 
     /** Seconds a started sign-in stays valid. */
     private const LIFETIME = 600;
 
-    private static array $allowed_actions = ['login', 'callback', 'tenants', 'roles', 'spaces', 'app'];
+    private static array $allowed_actions = ['login', 'callback', 'backchannel', 'tenants', 'roles', 'spaces', 'app'];
 
+    /**
+     * Always stay signed in (Silverstripe's "remember me"), whatever the person chooses.
+     */
     private static bool $remember_login = false;
 
-    public static function loginLink(string $backURL = ''): string
+    /**
+     * Offer "Keep me signed in" next to the button. Without it a sign-in ends after max_session_hours (and is
+     * renewed without a password while the friendlyhub session lasts).
+     */
+    private static bool $allow_remember = true;
+
+    public static function loginLink(string $backURL = '', bool $remember = false): string
     {
-        $link = Director::absoluteURL('friendlyhub/login');
-        return $backURL !== '' ? $link . '?BackURL=' . rawurlencode($backURL) : $link;
+        $query = array_filter(['BackURL' => $backURL, 'Remember' => $remember ? '1' : '']);
+        return Director::absoluteURL('friendlyhub/login') . ($query ? '?' . http_build_query($query) : '');
     }
 
     public function login(HTTPRequest $request): HTTPResponse
@@ -71,6 +89,7 @@ class FriendlyHubController extends Controller
             'verifier' => $auth['verifier'],
             'app_tenant' => (string) $appTenant,
             'back' => $this->safeBackURL((string) $request->requestVar('BackURL')),
+            'remember' => static::config()->get('allow_remember') && (string) $request->requestVar('Remember') === '1',
             'expires' => time() + self::LIFETIME,
         ]);
         return $this->redirect($auth['url']);
@@ -99,19 +118,21 @@ class FriendlyHubController extends Controller
         }
 
         try {
-            $claims = $this->client($settings)->claimsForCode(
+            $client = $this->client($settings);
+            $claims = $client->claimsForCode(
                 $code,
                 (string) $pending['verifier'],
                 (string) $pending['nonce'],
                 (string) ($pending['app_tenant'] ?? '')
             );
+            $this->lastIdToken = $client->lastIdToken();
             $roles = $this->grantedRoles($claims);
             if ($roles === []) {
                 $this->takeAwayRoles($claims);
                 return $this->fail($request, 'friendlyhub gave no role for this site.', true);
             }
             $member = MemberProvisioner::singleton()->memberFor($claims);
-            $this->applyGrants($member, $roles ?? [], $claims);
+            Grants::singleton()->apply($member, $roles ?? [], $claims);
             SuiteApps::singleton()->remember($member, $claims);
             // The site's tenant of this sign-in (the one friendlyhub chose, the last used one among several).
             TenantChooser::singleton()->open($member, $claims);
@@ -121,13 +142,49 @@ class FriendlyHubController extends Controller
             return $this->fail($request, $exception->getMessage());
         }
 
-        $session->set(self::SESSION_SID_KEY, (string) ($claims['sid'] ?? ''));
-        Injector::inst()->get(IdentityStore::class)->logIn(
-            $member,
-            (bool) static::config()->get('remember_login'),
-            $request
-        );
+        $remember = (bool) static::config()->get('remember_login') || !empty($pending['remember']);
+        $sid = (string) ($claims['sid'] ?? '');
+        $session->set(self::SESSION_SID_KEY, $sid);
+        $session->set(self::SESSION_ID_TOKEN_KEY, $this->lastIdToken);
+        $session->set(self::SESSION_SIGNED_IN_KEY, ['at' => time(), 'remember' => $remember]);
+        FriendlyHubSession::start($member, $sid);
+        Injector::inst()->get(IdentityStore::class)->logIn($member, $remember, $request);
         return $this->redirect((string) ($pending['back'] ?: Director::baseURL()));
+    }
+
+    /**
+     * Back-channel logout (OpenID Connect Back-Channel Logout 1.0): friendlyhub ends a session (sid) or all
+     * sessions of a person (sub). The person's next request here is signed out (SessionMiddleware), "remember me"
+     * logins are cleared. When the token says that access was taken away (`access_changed`), what friendlyhub gave
+     * goes too: everything when there is no access left (`has_access: false`), otherwise the memberships in
+     * tenants no longer named (`all_app_tenants`).
+     */
+    public function backchannel(HTTPRequest $request): HTTPResponse
+    {
+        $response = HTTPResponse::create('', 200)->addHeader('Cache-Control', 'no-store');
+        $settings = Settings::fromEnvironment();
+        $token = (string) $request->postVar('logout_token');
+        if (!$request->isPOST() || !$settings || $token === '') {
+            return $response->setStatusCode(400);
+        }
+        try {
+            $claims = $this->client($settings)->validateLogoutToken($token);
+        } catch (Throwable $exception) {
+            error_log('friendlyhub back-channel logout refused: ' . $exception->getMessage());
+            return $response->setStatusCode(400);
+        }
+        $member = Member::get()->filter('FriendlyHubSubject', (string) $claims['sub'])->first();
+        if (!$member instanceof Member) {
+            return $response;
+        }
+        $accessChanged = ($claims['access_changed'] ?? false) === true;
+        // Access taken away: all sign-ins of the person end, not only the one of this friendlyhub session.
+        FriendlyHubSession::revoke($member, $accessChanged ? '' : (string) ($claims['sid'] ?? ''));
+        RememberLoginHash::get()->filter('MemberID', (int) $member->ID)->removeAll();
+        if ($accessChanged) {
+            Grants::singleton()->afterRevocation($member, $claims);
+        }
+        return $response;
     }
 
     /**
@@ -213,14 +270,6 @@ class FriendlyHubController extends Controller
         return array_values(array_intersect($known, array_filter($given, 'is_string')));
     }
 
-    private function applyGrants(Member $member, array $roles, array $claims): void
-    {
-        Injector::inst()->get(AppRoles::class)->apply($member, $roles, $claims);
-        $spaces = is_array($claims['spaces'] ?? null) ? array_values(array_filter($claims['spaces'], 'is_string')) : [];
-        $all = ($claims['all_spaces'] ?? false) === true;
-        Injector::inst()->get(AppSpaces::class)->apply($member, $all, $spaces, $claims);
-    }
-
     /**
      * Someone known here who has lost every role also loses what the roles gave, even though the sign-in is
      * refused (so nothing is left over for another way in).
@@ -230,9 +279,11 @@ class FriendlyHubController extends Controller
         $sub = (string) ($claims['sub'] ?? '');
         $member = $sub !== '' ? Member::get()->filter('FriendlyHubSubject', $sub)->first() : null;
         if ($member instanceof Member) {
-            $this->applyGrants($member, [], array_merge($claims, ['all_spaces' => false, 'spaces' => []]));
+            Grants::singleton()->takeAway($member, $claims);
         }
     }
+
+    private string $lastIdToken = '';
 
     protected function client(Settings $settings): OidcClient
     {

@@ -6,6 +6,7 @@ namespace Atwx\FriendlyHub\Security;
 
 use Atwx\FriendlyHub\Control\FriendlyHubController;
 use SilverStripe\Control\HTTPResponse;
+use SilverStripe\Forms\CheckboxField;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Forms\FormAction;
 use SilverStripe\Forms\HiddenField;
@@ -36,6 +37,9 @@ class FriendlyHubLoginForm extends LoginForm
         if (is_string($backURL) && $backURL !== '') {
             $fields->push(HiddenField::create('BackURL', 'BackURL', $backURL));
         }
+        if (FriendlyHubController::config()->get('allow_remember')) {
+            $fields->push(CheckboxField::create('Remember', _t(self::class . '.REMEMBER', 'Keep me signed in')));
+        }
         return $fields;
     }
 
@@ -52,7 +56,7 @@ class FriendlyHubLoginForm extends LoginForm
     public function startFriendlyHub(array $data = []): HTTPResponse
     {
         $backURL = is_string($data['BackURL'] ?? null) ? $data['BackURL'] : '';
-        return $this->getController()->redirect(FriendlyHubController::loginLink($backURL));
+        return $this->getController()->redirect(FriendlyHubController::loginLink($backURL, !empty($data['Remember'])));
     }
 
     public function getAuthenticatorName(): string

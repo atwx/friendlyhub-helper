@@ -12,6 +12,10 @@ Name: friendlyhub-helper
 SilverStripe\Security\Member:
   extensions:
     - Atwx\FriendlyHub\Extension\MemberExtension
+# Signing out here signs out of friendlyhub and its other apps too.
+SilverStripe\Security\MemberAuthenticator\LogoutHandler:
+  extensions:
+    - Atwx\FriendlyHub\Security\NetworkLogoutExtension
 SilverStripe\Core\Injector\Injector:
   # Replace with the site's own implementation when it has tenants.
   Atwx\FriendlyHub\Tenancy\AppTenants:
@@ -41,3 +45,14 @@ SilverStripe\Core\Injector\Injector:
     properties:
       Authenticators:
         friendlyhub: '%$Atwx\FriendlyHub\Security\FriendlyHubAuthenticator'
+---
+Name: friendlyhub-helper-session
+After:
+  - '#coresecurity'
+---
+# After the sign-in of the request is known: ends sign-ins friendlyhub ended and those older than 8 hours.
+SilverStripe\Core\Injector\Injector:
+  SilverStripe\Control\Director:
+    properties:
+      Middlewares:
+        FriendlyHubSessionMiddleware: '%$Atwx\FriendlyHub\Control\SessionMiddleware'
