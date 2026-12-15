@@ -1,6 +1,6 @@
 {
-    "name": "atwx/friendlyteam-helper",
-    "description": "FriendlyTeam sign-in for Silverstripe sites: an OpenID Connect client that adds a login option or replaces the login.",
+    "name": "atwx/friendlyhub-helper",
+    "description": "friendlyhub sign-in for Silverstripe sites: an OpenID Connect client that adds a login option or replaces the login.",
     "type": "silverstripe-vendormodule",
     "keywords": ["silverstripe", "oidc", "sso", "friendlyteam"],
     "license": "BSD-3-Clause",
