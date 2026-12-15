@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atwx\FriendlyTeam\Oidc;
+namespace Atwx\FriendlyHub\Oidc;
 
 /**
  * Validates RS256 ID tokens against the provider's JWKS. A token is never

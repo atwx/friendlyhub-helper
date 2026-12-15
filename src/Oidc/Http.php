@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atwx\FriendlyTeam\Oidc;
+namespace Atwx\FriendlyHub\Oidc;
 
 /**
  * Server-to-server requests: TLS verified, short timeouts, no redirects.
@@ -36,7 +36,7 @@ class Http
             $headers[] = 'Content-Type: application/x-www-form-urlencoded';
         }
         if ($basicAuth !== null) {
-            // friendlyteam decodes the header as plain "id:secret" (no form-urlencoding).
+            // friendlyhub decodes the header as plain "id:secret" (no form-urlencoding).
             $headers[] = 'Authorization: Basic ' . base64_encode($basicAuth[0] . ':' . $basicAuth[1]);
         }
         if ($bearer !== null) {

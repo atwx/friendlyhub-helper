@@ -1,38 +1,43 @@
 ---
-Name: friendlyteam-helper-cache
+Name: friendlyhub-helper-cache
 ---
 SilverStripe\Core\Injector\Injector:
-  Psr\SimpleCache\CacheInterface.FriendlyTeam:
+  Psr\SimpleCache\CacheInterface.FriendlyHub:
     factory: SilverStripe\Core\Cache\CacheFactory
     constructor:
-      namespace: 'friendlyteam'
+      namespace: 'friendlyhub'
 ---
-Name: friendlyteam-helper
+Name: friendlyhub-helper
 ---
 SilverStripe\Security\Member:
   extensions:
-    - Atwx\FriendlyTeam\Extension\MemberExtension
+    - Atwx\FriendlyHub\Extension\MemberExtension
 SilverStripe\Core\Injector\Injector:
   # Replace with the site's own implementation when it has tenants.
-  Atwx\FriendlyTeam\Tenancy\AppTenants:
-    class: Atwx\FriendlyTeam\Tenancy\NoAppTenants
+  Atwx\FriendlyHub\Tenancy\AppTenants:
+    class: Atwx\FriendlyHub\Tenancy\NoAppTenants
+  # Replace with Atwx\FriendlyHub\Roles\RoleMap (websites) or the site's own implementation.
+  Atwx\FriendlyHub\Roles\AppRoles:
+    class: Atwx\FriendlyHub\Roles\NoAppRoles
+  Atwx\FriendlyHub\Spaces\AppSpaces:
+    class: Atwx\FriendlyHub\Spaces\NoAppSpaces
 SilverStripe\Control\Director:
   rules:
-    'friendlyteam//$Action': 'Atwx\FriendlyTeam\Control\FriendlyTeamController'
+    'friendlyhub//$Action': 'Atwx\FriendlyHub\Control\FriendlyHubController'
 ---
-Name: friendlyteam-helper-login
+Name: friendlyhub-helper-login
 After:
   - '#coresecurity'
   - '#atwx-shared-login-oauth-default'
 Only:
   envvarset:
-    - FRIENDLYTEAM_ISSUER
-    - FRIENDLYTEAM_CLIENT_ID
-    - FRIENDLYTEAM_CLIENT_SECRET
+    - FRIENDLYHUB_ISSUER
+    - FRIENDLYHUB_CLIENT_ID
+    - FRIENDLYHUB_CLIENT_SECRET
 ---
-# "Sign in with FriendlyTeam" next to the existing login options, only when configured.
+# "Sign in with FriendlyHub" next to the existing login options, only when configured.
 SilverStripe\Core\Injector\Injector:
   SilverStripe\Security\Security:
     properties:
       Authenticators:
-        friendlyteam: '%$Atwx\FriendlyTeam\Security\FriendlyTeamAuthenticator'
+        friendlyhub: '%$Atwx\FriendlyHub\Security\FriendlyHubAuthenticator'

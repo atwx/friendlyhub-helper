@@ -1,6 +1,6 @@
 de:
-  Atwx\FriendlyTeam\Security\FriendlyTeamLoginForm:
-    BUTTON: 'Mit FriendlyTeam anmelden'
-  Atwx\FriendlyTeam\Control\FriendlyTeamController:
-    DENIED: 'FriendlyTeam hat die Anmeldung nicht erlaubt. Möglicherweise hast du noch keinen Zugang zu dieser App.'
-    FAILED: 'Die Anmeldung mit FriendlyTeam hat nicht geklappt. Bitte versuche es noch einmal.'
+  Atwx\FriendlyHub\Security\FriendlyHubLoginForm:
+    BUTTON: 'Mit friendlyhub anmelden'
+  Atwx\FriendlyHub\Control\FriendlyHubController:
+    DENIED: 'friendlyhub hat die Anmeldung nicht erlaubt. Möglicherweise hast du noch keinen Zugang zu dieser App.'
+    FAILED: 'Die Anmeldung mit friendlyhub hat nicht geklappt. Bitte versuche es noch einmal.'

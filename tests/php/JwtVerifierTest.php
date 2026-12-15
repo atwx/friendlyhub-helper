@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Atwx\FriendlyTeam\Tests;
+namespace Atwx\FriendlyHub\Tests;
 
-use Atwx\FriendlyTeam\Oidc\Base64Url;
-use Atwx\FriendlyTeam\Oidc\JwtVerifier;
-use Atwx\FriendlyTeam\Oidc\OidcException;
+use Atwx\FriendlyHub\Oidc\Base64Url;
+use Atwx\FriendlyHub\Oidc\JwtVerifier;
+use Atwx\FriendlyHub\Oidc\OidcException;
 use PHPUnit\Framework\TestCase;
 
 class JwtVerifierTest extends TestCase

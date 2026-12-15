@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Atwx\FriendlyTeam\Security;
+namespace Atwx\FriendlyHub\Security;
 
-use Atwx\FriendlyTeam\Control\FriendlyTeamController;
+use Atwx\FriendlyHub\Control\FriendlyHubController;
 use SilverStripe\Control\HTTPResponse;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Forms\FormAction;
@@ -12,11 +12,11 @@ use SilverStripe\Forms\HiddenField;
 use SilverStripe\Security\LoginForm;
 
 /**
- * A single button that starts the round trip to FriendlyTeam.
+ * A single button that starts the round trip to friendlyhub.
  */
-class FriendlyTeamLoginForm extends LoginForm
+class FriendlyHubLoginForm extends LoginForm
 {
-    private static array $allowed_actions = ['startFriendlyTeam'];
+    private static array $allowed_actions = ['startFriendlyHub'];
 
     public function __construct($controller, $authenticatorClass, $name)
     {
@@ -43,20 +43,20 @@ class FriendlyTeamLoginForm extends LoginForm
     {
         return FieldList::create(
             FormAction::create(
-                'startFriendlyTeam',
-                _t(self::class . '.BUTTON', 'Sign in with FriendlyTeam')
+                'startFriendlyHub',
+                _t(self::class . '.BUTTON', 'Sign in with friendlyhub')
             )->addExtraClass('btn btn-primary w-full')
         );
     }
 
-    public function startFriendlyTeam(array $data = []): HTTPResponse
+    public function startFriendlyHub(array $data = []): HTTPResponse
     {
         $backURL = is_string($data['BackURL'] ?? null) ? $data['BackURL'] : '';
-        return $this->getController()->redirect(FriendlyTeamController::loginLink($backURL));
+        return $this->getController()->redirect(FriendlyHubController::loginLink($backURL));
     }
 
     public function getAuthenticatorName(): string
     {
-        return _t(FriendlyTeamAuthenticator::class . '.TITLE', 'FriendlyTeam');
+        return _t(FriendlyHubAuthenticator::class . '.TITLE', 'friendlyhub');
     }
 }
