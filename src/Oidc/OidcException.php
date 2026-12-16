@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atwx\FriendlyTeam\Oidc;
+namespace Atwx\FriendlyHub\Oidc;
 
 use RuntimeException;
 

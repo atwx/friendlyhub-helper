@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atwx\FriendlyTeam\Security;
+namespace Atwx\FriendlyHub\Security;
 
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Core\Validation\ValidationResult;
@@ -11,10 +11,10 @@ use SilverStripe\Security\Member;
 use SilverStripe\Security\MemberAuthenticator\LogoutHandler;
 
 /**
- * Offers "Sign in with FriendlyTeam" on the login page. The actual sign-in
- * happens in FriendlyTeamController after the round trip to the provider.
+ * Offers "Sign in with FriendlyHub" on the login page. The actual sign-in
+ * happens in FriendlyHubController after the round trip to the provider.
  */
-class FriendlyTeamAuthenticator implements Authenticator
+class FriendlyHubAuthenticator implements Authenticator
 {
     public function supportedServices(): int
     {
@@ -23,7 +23,7 @@ class FriendlyTeamAuthenticator implements Authenticator
 
     public function getLoginHandler($link)
     {
-        return FriendlyTeamLoginHandler::create($link, $this);
+        return FriendlyHubLoginHandler::create($link, $this);
     }
 
     public function authenticate(array $data, HTTPRequest $request, ?ValidationResult &$result = null)

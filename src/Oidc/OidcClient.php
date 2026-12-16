@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Atwx\FriendlyTeam\Oidc;
+namespace Atwx\FriendlyHub\Oidc;
 
 use SilverStripe\Core\Injector\Injectable;
 use SilverStripe\Core\Injector\Injector;
@@ -14,6 +14,10 @@ use Psr\SimpleCache\CacheInterface;
  */
 class OidcClient
 {
+    public const LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
+
+    private string $lastIdToken = '';
+
     use Injectable;
 
     public function __construct(
@@ -37,12 +41,12 @@ class OidcClient
     public function authorization(?string $appTenantKey = null): array
     {
         if ($appTenantKey !== null && $appTenantKey !== '') {
-            // The site's own tenant; FriendlyTeam maps it to its tenant.
+            // The site's own tenant; friendlyhub maps it to its tenant.
             $tenant = ['app_tenant' => $appTenantKey];
         } elseif ($this->settings->tenantID !== null) {
             $tenant = ['tenant_id' => $this->settings->tenantID];
         } else {
-            // The site names no tenant (e.g. its general login page): FriendlyTeam takes the first of the
+            // The site names no tenant (e.g. its general login page): friendlyhub takes the first of the
             // person's tenants that gives them access to this app.
             $tenant = [];
         }
@@ -90,6 +94,7 @@ class OidcClient
             throw new OidcException('Token exchange failed (HTTP ' . $status . ').');
         }
         $claims = $this->validateIdToken($tokens['id_token'], $nonce);
+        $this->lastIdToken = $tokens['id_token'];
         if ($appTenantKey !== null && $appTenantKey !== '') {
             if (!hash_equals($appTenantKey, (string) ($claims['app_tenant'] ?? ''))) {
                 throw new OidcException('ID token belongs to another tenant.');
@@ -101,7 +106,7 @@ class OidcClient
     }
 
     /**
-     * Token FriendlyTeam sends when it asks this site for its tenants: signed by FriendlyTeam,
+     * Token friendlyhub sends when it asks this site for its tenants: signed by friendlyhub,
      * for this client, short-lived and single-use. Throws when it is not valid.
      */
     public function validateServiceToken(string $jwt, string $purpose): void
@@ -114,11 +119,43 @@ class OidcClient
             throw new OidcException('Not a ' . $purpose . ' token.');
         }
         $cache = $this->cache();
-        $key = 'friendlyteam_jti_' . hash('sha256', $claims['jti']);
+        $key = 'friendlyhub_jti_' . hash('sha256', $claims['jti']);
         if ($cache->has($key)) {
             throw new OidcException('Token already used.');
         }
         $cache->set($key, 1, 600);
+    }
+
+    /**
+     * The ID token of the last claimsForCode() (kept for the logout at friendlyhub, as id_token_hint).
+     */
+    public function lastIdToken(): string
+    {
+        return $this->lastIdToken;
+    }
+
+    /**
+     * A back-channel logout token of friendlyhub (OpenID Connect Back-Channel Logout 1.0): signed for this client,
+     * with the logout event, sub or sid, no nonce, recent and single-use.
+     */
+    public function validateLogoutToken(string $jwt): array
+    {
+        $claims = $this->validateIdToken($jwt, null);
+        $events = $claims['events'] ?? null;
+        if (!is_array($events) || !array_key_exists(self::LOGOUT_EVENT, $events)
+            || array_key_exists('nonce', $claims)
+            || abs(time() - (int) $claims['iat']) > 300
+            || !is_string($claims['jti'] ?? null) || $claims['jti'] === ''
+        ) {
+            throw new OidcException('Not a logout token.');
+        }
+        $cache = $this->cache();
+        $key = 'friendlyhub_jti_' . hash('sha256', $claims['jti']);
+        if ($cache->has($key)) {
+            throw new OidcException('Token already used.');
+        }
+        $cache->set($key, 1, 600);
+        return $claims;
     }
 
     public function validateIdToken(string $jwt, ?string $nonce): array
@@ -163,7 +200,7 @@ class OidcClient
     {
         $this->settings->assertSecureIssuer();
         $cache = $this->cache();
-        $key = 'friendlyteam_' . $name . '_' . hash('sha256', $url);
+        $key = 'friendlyhub_' . $name . '_' . hash('sha256', $url);
         if (!$refresh) {
             $cached = $cache->get($key);
             if (is_array($cached)) {
@@ -181,6 +218,6 @@ class OidcClient
 
     private function cache(): CacheInterface
     {
-        return $this->cache ??= Injector::inst()->get(CacheInterface::class . '.FriendlyTeam');
+        return $this->cache ??= Injector::inst()->get(CacheInterface::class . '.FriendlyHub');
     }
 }

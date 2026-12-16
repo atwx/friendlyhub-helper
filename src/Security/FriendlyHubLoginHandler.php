@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Atwx\FriendlyTeam\Security;
+namespace Atwx\FriendlyHub\Security;
 
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\RequestHandler;
 
-class FriendlyTeamLoginHandler extends RequestHandler
+class FriendlyHubLoginHandler extends RequestHandler
 {
     private static array $url_handlers = [
         '' => 'login',
@@ -18,7 +18,7 @@ class FriendlyTeamLoginHandler extends RequestHandler
         'LoginForm',
     ];
 
-    public function __construct(private string $link, private FriendlyTeamAuthenticator $authenticator)
+    public function __construct(private string $link, private FriendlyHubAuthenticator $authenticator)
     {
         parent::__construct();
     }
@@ -33,8 +33,8 @@ class FriendlyTeamLoginHandler extends RequestHandler
         return ['Form' => $this->loginForm()];
     }
 
-    public function loginForm(): FriendlyTeamLoginForm
+    public function loginForm(): FriendlyHubLoginForm
     {
-        return FriendlyTeamLoginForm::create($this, get_class($this->authenticator), 'LoginForm');
+        return FriendlyHubLoginForm::create($this, get_class($this->authenticator), 'LoginForm');
     }
 }

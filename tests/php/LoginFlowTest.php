@@ -2,20 +2,27 @@
 
 declare(strict_types=1);
 
-namespace Atwx\FriendlyTeam\Tests;
+namespace Atwx\FriendlyHub\Tests;
 
-use Atwx\FriendlyTeam\Control\FriendlyTeamController;
-use Atwx\FriendlyTeam\Oidc\OidcClient;
-use Atwx\FriendlyTeam\Oidc\OidcException;
-use Atwx\FriendlyTeam\Oidc\Settings;
-use Atwx\FriendlyTeam\Security\MemberProvisioner;
-use Atwx\FriendlyTeam\Tenancy\AppTenants;
-use Atwx\FriendlyTeam\Tenancy\NoAppTenants;
+use Atwx\FriendlyHub\App\AppInfo;
+use Atwx\FriendlyHub\Control\FriendlyHubController;
+use Atwx\FriendlyHub\Oidc\OidcClient;
+use Atwx\FriendlyHub\Oidc\OidcException;
+use Atwx\FriendlyHub\Oidc\Settings;
+use Atwx\FriendlyHub\Roles\AppRoles;
+use Atwx\FriendlyHub\Roles\NoAppRoles;
+use Atwx\FriendlyHub\Roles\RoleMap;
+use Atwx\FriendlyHub\Spaces\AppSpaces;
+use Atwx\FriendlyHub\Spaces\NoAppSpaces;
+use Atwx\FriendlyHub\Security\MemberProvisioner;
+use Atwx\FriendlyHub\Tenancy\AppTenants;
+use Atwx\FriendlyHub\Tenancy\NoAppTenants;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\Session;
 use SilverStripe\Core\Environment;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\Dev\SapphireTest;
+use SilverStripe\Security\Group;
 use SilverStripe\Security\Member;
 use SilverStripe\Security\MemberAuthenticator\MemberAuthenticator;
 use SilverStripe\Security\Security;
@@ -27,19 +34,21 @@ class LoginFlowTest extends SapphireTest
     protected function setUp(): void
     {
         parent::setUp();
-        Environment::setEnv('FRIENDLYTEAM_ISSUER', 'https://team.example.org');
-        Environment::setEnv('FRIENDLYTEAM_CLIENT_ID', 'friendlyplay');
-        Environment::setEnv('FRIENDLYTEAM_CLIENT_SECRET', 'secret');
-        Environment::setEnv('FRIENDLYTEAM_TENANT_ID', '7');
-        Environment::setEnv('FRIENDLYTEAM_REDIRECT_URI', 'https://play.example.org/friendlyteam/callback');
+        Environment::setEnv('FRIENDLYHUB_ISSUER', 'https://team.example.org');
+        Environment::setEnv('FRIENDLYHUB_CLIENT_ID', 'friendlyplay');
+        Environment::setEnv('FRIENDLYHUB_CLIENT_SECRET', 'secret');
+        Environment::setEnv('FRIENDLYHUB_TENANT_ID', '7');
+        Environment::setEnv('FRIENDLYHUB_REDIRECT_URI', 'https://play.example.org/friendlyhub/callback');
         MemberProvisioner::config()->set('allow_provisioning', true);
         Injector::inst()->registerService(new NoAppTenants(), AppTenants::class);
+        Injector::inst()->registerService(new NoAppRoles(), AppRoles::class);
+        Injector::inst()->registerService(new NoAppSpaces(), AppSpaces::class);
     }
 
     public function testSettingsNeedAllValuesAndAnIntegerTenant(): void
     {
         $this->assertSame(7, Settings::fromEnvironment()->tenantID);
-        Environment::setEnv('FRIENDLYTEAM_TENANT_ID', 'abc');
+        Environment::setEnv('FRIENDLYHUB_TENANT_ID', 'abc');
         $this->assertNull(Settings::fromEnvironment());
     }
 
@@ -68,12 +77,12 @@ class LoginFlowTest extends SapphireTest
 
     public function testTenantsEndpointRefusesWithoutAValidToken(): void
     {
-        $controller = new FriendlyTeamController();
-        $response = $controller->tenants(new HTTPRequest('GET', 'friendlyteam/tenants'));
+        $controller = new FriendlyHubController();
+        $response = $controller->tenants(new HTTPRequest('GET', 'friendlyhub/tenants'));
         $this->assertSame(401, $response->getStatusCode());
         $this->assertStringNotContainsString('"tenants"', $response->getBody());
 
-        $request = new HTTPRequest('GET', 'friendlyteam/tenants');
+        $request = new HTTPRequest('GET', 'friendlyhub/tenants');
         $request->addHeader('Authorization', 'Basic abc');
         $this->assertSame(401, $controller->tenants($request)->getStatusCode());
     }
@@ -90,8 +99,18 @@ class LoginFlowTest extends SapphireTest
             {
                 return [['key' => 'spielwerk', 'title' => 'Spielwerk'], ['key' => 'partner', 'title' => 'Partner']];
             }
+
+            public function lastKey(Member $member): ?string
+            {
+                return null;
+            }
+
+            public function open(string $key, Member $member): bool
+            {
+                return false;
+            }
         }, AppTenants::class);
-        $controller = new class extends FriendlyTeamController {
+        $controller = new class extends FriendlyHubController {
             protected function client(Settings $settings): OidcClient
             {
                 return new class ($settings) extends OidcClient {
@@ -104,7 +123,7 @@ class LoginFlowTest extends SapphireTest
                 };
             }
         };
-        $request = new HTTPRequest('GET', 'friendlyteam/tenants');
+        $request = new HTTPRequest('GET', 'friendlyhub/tenants');
         $request->addHeader('Authorization', 'Bearer good.token.value');
         $response = $controller->tenants($request);
         $this->assertSame(200, $response->getStatusCode());
@@ -113,7 +132,7 @@ class LoginFlowTest extends SapphireTest
             json_decode($response->getBody(), true)['tenants']
         );
 
-        $request = new HTTPRequest('GET', 'friendlyteam/tenants');
+        $request = new HTTPRequest('GET', 'friendlyhub/tenants');
         $request->addHeader('Authorization', 'Bearer bad.token.value');
         $this->assertSame(401, $controller->tenants($request)->getStatusCode());
     }
@@ -125,7 +144,7 @@ class LoginFlowTest extends SapphireTest
         ]);
         $this->assertSame('neu@example.org', $member->Email);
         $this->assertSame('Nina', $member->FirstName);
-        $this->assertSame('sub-1', $member->FriendlyTeamSubject);
+        $this->assertSame('sub-1', $member->FriendlyHubSubject);
         $stored = Member::get()->byID($member->ID);
         $this->assertFalse((new MemberAuthenticator())->checkPassword($stored, '')->isValid());
         $this->assertFalse((new MemberAuthenticator())->checkPassword($stored, 'password')->isValid());
@@ -165,7 +184,7 @@ class LoginFlowTest extends SapphireTest
     private function runCallback(array $session, array $query, array $claims, ?bool &$called = null): array
     {
         $called = false;
-        $controller = new class ($claims, $called) extends FriendlyTeamController {
+        $controller = new class ($claims, $called) extends FriendlyHubController {
             public function __construct(private array $claims, private ?bool &$called)
             {
                 parent::__construct();
@@ -189,7 +208,7 @@ class LoginFlowTest extends SapphireTest
                 };
             }
         };
-        $request = new HTTPRequest('GET', 'friendlyteam/callback', $query);
+        $request = new HTTPRequest('GET', 'friendlyhub/callback', $query);
         $store = new Session([]);
         foreach ($session as $key => $value) {
             $store->set($key, $value);
@@ -202,22 +221,22 @@ class LoginFlowTest extends SapphireTest
     public function testCallbackLogsInAndReturnsToLocalPage(): void
     {
         [$response, $session] = $this->runCallback(
-            [FriendlyTeamController::SESSION_KEY => [
+            [FriendlyHubController::SESSION_KEY => [
                 'state' => 'st', 'nonce' => 'no', 'verifier' => 'v', 'back' => '/spiele', 'expires' => time() + 60,
             ]],
             ['state' => 'st', 'code' => 'c'],
             ['sub' => 'sub-6', 'email' => 'in@example.org', 'sid' => 'sid-1']
         );
         $this->assertStringEndsWith('/spiele', (string) $response->getHeader('Location'));
-        $this->assertSame('in@example.org', Member::get()->filter('FriendlyTeamSubject', 'sub-6')->first()->Email);
-        $this->assertSame('sid-1', $session->get(FriendlyTeamController::SESSION_SID_KEY));
-        $this->assertNull($session->get(FriendlyTeamController::SESSION_KEY), 'a started login is single-use');
+        $this->assertSame('in@example.org', Member::get()->filter('FriendlyHubSubject', 'sub-6')->first()->Email);
+        $this->assertSame('sid-1', $session->get(FriendlyHubController::SESSION_SID_KEY));
+        $this->assertNull($session->get(FriendlyHubController::SESSION_KEY), 'a started login is single-use');
     }
 
     public function testCallbackRejectsWrongStateWithoutExchangingTheCode(): void
     {
         [$response] = $this->runCallback(
-            [FriendlyTeamController::SESSION_KEY => [
+            [FriendlyHubController::SESSION_KEY => [
                 'state' => 'st', 'nonce' => 'no', 'verifier' => 'v', 'back' => '', 'expires' => time() + 60,
             ]],
             ['state' => 'forged', 'code' => 'c'],
@@ -226,13 +245,13 @@ class LoginFlowTest extends SapphireTest
         );
         $this->assertFalse($called);
         $this->assertStringContainsString('Security/login', (string) $response->getHeader('Location'));
-        $this->assertNull(Member::get()->filter('FriendlyTeamSubject', 'sub-7')->first());
+        $this->assertNull(Member::get()->filter('FriendlyHubSubject', 'sub-7')->first());
     }
 
     public function testCallbackRejectsExpiredAndMissingLogin(): void
     {
         [$expired] = $this->runCallback(
-            [FriendlyTeamController::SESSION_KEY => ['state' => 'st', 'nonce' => 'n', 'verifier' => 'v', 'back' => '', 'expires' => time() - 1]],
+            [FriendlyHubController::SESSION_KEY => ['state' => 'st', 'nonce' => 'n', 'verifier' => 'v', 'back' => '', 'expires' => time() - 1]],
             ['state' => 'st', 'code' => 'c'],
             ['sub' => 'sub-8', 'email' => 'e@example.org'],
             $calledExpired
@@ -242,20 +261,20 @@ class LoginFlowTest extends SapphireTest
         $this->assertFalse($calledNone);
         $this->assertStringContainsString('Security/login', (string) $expired->getHeader('Location'));
         $this->assertStringContainsString('Security/login', (string) $none->getHeader('Location'));
-        $this->assertNull(Member::get()->filter('FriendlyTeamSubject', 'sub-8')->first());
+        $this->assertNull(Member::get()->filter('FriendlyHubSubject', 'sub-8')->first());
     }
 
     public function testExternalBackUrlFallsBackToStartPage(): void
     {
         [$response] = $this->runCallback(
-            [FriendlyTeamController::SESSION_KEY => [
+            [FriendlyHubController::SESSION_KEY => [
                 'state' => 'st', 'nonce' => 'no', 'verifier' => 'v', 'back' => '', 'expires' => time() + 60,
             ]],
             ['state' => 'st', 'code' => 'c'],
             ['sub' => 'sub-9', 'email' => 'f@example.org']
         );
         $this->assertNotSame('https://evil.example/', $response->getHeader('Location'));
-        $controller = new class extends FriendlyTeamController {
+        $controller = new class extends FriendlyHubController {
             public function check(string $url): string
             {
                 return $this->safeBackURL($url);
@@ -264,5 +283,224 @@ class LoginFlowTest extends SapphireTest
         $this->assertSame('', $controller->check('https://evil.example/'));
         $this->assertSame('', $controller->check('//evil.example/'));
         $this->assertSame('/spiele', $controller->check('/spiele'));
+    }
+
+    private function useRoleMap(): void
+    {
+        foreach (['content-authors', 'shop-managers', 'local-team'] as $code) {
+            Group::create(['Title' => $code, 'Code' => $code])->write();
+        }
+        RoleMap::config()->set('roles', [
+            'redaktion' => ['title' => 'Redaktion', 'group' => 'content-authors'],
+            'shop' => ['title' => 'Shop-Verwaltung', 'group' => 'shop-managers'],
+        ]);
+        Injector::inst()->registerService(RoleMap::create(), AppRoles::class);
+    }
+
+    private function pendingLogin(): array
+    {
+        return [FriendlyHubController::SESSION_KEY => [
+            'state' => 'st', 'nonce' => 'no', 'verifier' => 'v', 'back' => '', 'expires' => time() + 60,
+        ]];
+    }
+
+    private function groupCodes(Member $member): array
+    {
+        $codes = Member::get()->byID($member->ID)->Groups()->column('Code');
+        sort($codes);
+        return $codes;
+    }
+
+    public function testRolesAndSpacesEndpointsAnswerOnlyWithTheirOwnPurpose(): void
+    {
+        $this->useRoleMap();
+        Injector::inst()->registerService(new class extends NoAppSpaces {
+            public function spaces(): array
+            {
+                return [['key' => 'quiz', 'title' => 'Quiz', 'tenant' => 'spielwerk']];
+            }
+        }, AppSpaces::class);
+        $controller = new class extends FriendlyHubController {
+            public ?string $purpose = null;
+
+            protected function client(Settings $settings): OidcClient
+            {
+                $outer = $this;
+                return new class ($settings, $outer) extends OidcClient {
+                    public function __construct(Settings $s, private object $outer)
+                    {
+                        parent::__construct($s);
+                    }
+
+                    public function validateServiceToken(string $jwt, string $purpose): void
+                    {
+                        if ($purpose !== $this->outer->purpose) {
+                            throw new OidcException('wrong purpose');
+                        }
+                    }
+                };
+            }
+        };
+        $request = new HTTPRequest('GET', 'friendlyhub/roles');
+        $request->addHeader('Authorization', 'Bearer a.b.c');
+
+        $controller->purpose = 'tenant-directory';
+        $this->assertSame(401, $controller->roles($request)->getStatusCode());
+        $this->assertSame(401, $controller->spaces($request)->getStatusCode());
+
+        $controller->purpose = 'role-directory';
+        FriendlyHubController::config()->set('single_role', false);
+        $response = $controller->roles($request);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame([
+            ['key' => 'redaktion', 'title' => 'Redaktion', 'admin' => false],
+            ['key' => 'shop', 'title' => 'Shop-Verwaltung', 'admin' => false],
+        ], json_decode($response->getBody(), true)['roles']);
+        $this->assertFalse(json_decode($response->getBody(), true)['single_role']);
+        FriendlyHubController::config()->set('single_role', true);
+        $this->assertTrue(json_decode($controller->roles($request)->getBody(), true)['single_role']);
+
+        $controller->purpose = 'space-directory';
+        $this->assertSame(
+            [['key' => 'quiz', 'title' => 'Quiz', 'tenant' => 'spielwerk']],
+            json_decode($controller->spaces($request)->getBody(), true)['spaces']
+        );
+    }
+
+    public function testRoleMapPutsMemberExactlyIntoTheGroupsOfItsRoles(): void
+    {
+        $this->useRoleMap();
+        $member = Member::create(['Email' => 'rolle@example.org']);
+        $member->write();
+        $member->Groups()->add(Group::get()->filter('Code', 'local-team')->first());
+        $member->Groups()->add(Group::get()->filter('Code', 'shop-managers')->first());
+
+        RoleMap::singleton()->apply($member, ['redaktion', 'unbekannt'], []);
+        $this->assertSame(['content-authors', 'local-team'], $this->groupCodes($member), 'local groups stay untouched');
+
+        RoleMap::singleton()->apply($member, [], []);
+        $this->assertSame(['local-team'], $this->groupCodes($member));
+    }
+
+    public function testAdminGroupOnlyForARoleMarkedAdmin(): void
+    {
+        $admins = Group::create(['Title' => 'Admins', 'Code' => 'administrators']);
+        $admins->write();
+        $admins->Permissions()->add(\SilverStripe\Security\Permission::create(['Code' => 'ADMIN']));
+        $child = Group::create(['Title' => 'Unter Admins', 'Code' => 'harmless', 'ParentID' => $admins->ID]);
+        $child->write();
+        RoleMap::config()->set('roles', [
+            'administration' => ['title' => 'Administration', 'group' => 'administrators', 'admin' => true],
+            'harmlos' => ['title' => 'Harmlos', 'group' => 'harmless'],
+        ]);
+        $member = Member::create(['Email' => 'admin-rolle@example.org']);
+        $member->write();
+
+        RoleMap::singleton()->apply($member, ['harmlos'], []);
+        $this->assertSame([], $this->groupCodes($member), 'a group inheriting ADMIN needs admin: true');
+
+        RoleMap::singleton()->apply($member, ['administration'], []);
+        $this->assertSame(['administrators'], $this->groupCodes($member));
+    }
+
+    public function testSignInNeedsARoleOnceTheSiteOffersRoles(): void
+    {
+        $this->useRoleMap();
+        [$response] = $this->runCallback($this->pendingLogin(), ['state' => 'st', 'code' => 'c'], [
+            'sub' => 'sub-r1', 'email' => 'ohne@example.org',
+        ]);
+        $this->assertStringContainsString('Security/login', (string) $response->getHeader('Location'));
+        $this->assertNull(Member::get()->filter('FriendlyHubSubject', 'sub-r1')->first(), 'no member without a role');
+
+        $this->runCallback($this->pendingLogin(), ['state' => 'st', 'code' => 'c'], [
+            'sub' => 'sub-r1', 'email' => 'ohne@example.org', 'roles' => ['redaktion', 'fremd'],
+        ]);
+        $member = Member::get()->filter('FriendlyHubSubject', 'sub-r1')->first();
+        $this->assertSame(['content-authors'], $this->groupCodes($member));
+    }
+
+    public function testLosingEveryRoleTakesTheGroupsAwayAndRefuses(): void
+    {
+        $this->useRoleMap();
+        $this->runCallback($this->pendingLogin(), ['state' => 'st', 'code' => 'c'], [
+            'sub' => 'sub-r2', 'email' => 'weg@example.org', 'roles' => ['shop'],
+        ]);
+        $member = Member::get()->filter('FriendlyHubSubject', 'sub-r2')->first();
+        $this->assertSame(['shop-managers'], $this->groupCodes($member));
+
+        [$response, $session] = $this->runCallback($this->pendingLogin(), ['state' => 'st', 'code' => 'c'], [
+            'sub' => 'sub-r2', 'email' => 'weg@example.org', 'roles' => [], 'sid' => 'sid-r2',
+        ]);
+        $this->assertStringContainsString('Security/login', (string) $response->getHeader('Location'));
+        $this->assertNull($session->get(FriendlyHubController::SESSION_SID_KEY));
+        $this->assertSame([], $this->groupCodes($member));
+    }
+
+    public function testSpacesOfTheSignInAreHandedToTheSite(): void
+    {
+        $spaces = new class extends NoAppSpaces {
+            public array $calls = [];
+
+            public function apply(Member $member, bool $all, array $spaces, array $claims): void
+            {
+                $this->calls[] = [$all, $spaces];
+            }
+        };
+        Injector::inst()->registerService($spaces, AppSpaces::class);
+        $this->runCallback($this->pendingLogin(), ['state' => 'st', 'code' => 'c'], [
+            'sub' => 'sub-s1', 'email' => 's1@example.org', 'spaces' => ['quiz', 7, 'memo'],
+        ]);
+        $this->runCallback($this->pendingLogin(), ['state' => 'st', 'code' => 'c'], [
+            'sub' => 'sub-s1', 'email' => 's1@example.org', 'all_spaces' => true,
+        ]);
+        $this->assertSame([[false, ['quiz', 'memo']], [true, []]], $spaces->calls);
+    }
+
+    public function testAppEndpointTellsIconAndDescriptionAsAbsoluteAddresses(): void
+    {
+        AppInfo::config()->set('icon', '/icons/icon.svg');
+        AppInfo::config()->set('description', 'Bestenlisten für Spiele');
+        $controller = new class extends FriendlyHubController {
+            protected function client(Settings $settings): OidcClient
+            {
+                return new class ($settings) extends OidcClient {
+                    public function validateServiceToken(string $jwt, string $purpose): void
+                    {
+                        if ($purpose !== 'app-info') {
+                            throw new OidcException('wrong purpose');
+                        }
+                    }
+                };
+            }
+        };
+        $request = new HTTPRequest('GET', 'friendlyhub/app');
+        $request->addHeader('Authorization', 'Bearer a.b.c');
+        $info = json_decode($controller->app($request)->getBody(), true)['app'];
+        $this->assertSame('Bestenlisten für Spiele', $info['description']);
+        $this->assertStringStartsWith('http', $info['icon']);
+        $this->assertStringEndsWith('/icons/icon.svg', $info['icon']);
+
+        AppInfo::config()->set('icon', 'https://cdn.example.org/play.svg');
+        $this->assertSame('https://cdn.example.org/play.svg', AppInfo::singleton()->info()['icon']);
+        $this->assertSame(401, $controller->app(new HTTPRequest('GET', 'friendlyhub/app'))->getStatusCode());
+    }
+
+    public function testLoginOfSomeoneAlreadySignedInGoesStraightOn(): void
+    {
+        $member = Member::create(['Email' => 'da@example.org']);
+        $member->write();
+        $this->logInAs($member);
+        $controller = new FriendlyHubController();
+        $request = new HTTPRequest('GET', 'friendlyhub/login', ['BackURL' => '/spiele']);
+        $request->setSession(new Session([]));
+        $controller->setRequest($request);
+        $response = $controller->login($request);
+        $this->assertStringEndsWith('/spiele', (string) $response->getHeader('Location'));
+        $this->assertNull($request->getSession()->get(FriendlyHubController::SESSION_KEY), 'no sign-in started');
+    }
+
+    public function testAppInfoNamesTheLoginAddress(): void
+    {
+        $this->assertStringEndsWith('/friendlyhub/login', AppInfo::singleton()->info()['login']);
     }
 }

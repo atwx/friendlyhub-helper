@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Atwx\FriendlyTeam\Tests;
+namespace Atwx\FriendlyHub\Tests;
 
-use Atwx\FriendlyTeam\Oidc\Base64Url;
-use Atwx\FriendlyTeam\Oidc\Http;
-use Atwx\FriendlyTeam\Oidc\OidcClient;
-use Atwx\FriendlyTeam\Oidc\OidcException;
-use Atwx\FriendlyTeam\Oidc\Settings;
+use Atwx\FriendlyHub\Oidc\Base64Url;
+use Atwx\FriendlyHub\Oidc\Http;
+use Atwx\FriendlyHub\Oidc\OidcClient;
+use Atwx\FriendlyHub\Oidc\OidcException;
+use Atwx\FriendlyHub\Oidc\Settings;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Psr16Cache;
@@ -57,7 +57,7 @@ class OidcClientTest extends TestCase
             }
         };
         return new OidcClient(
-            new Settings(self::ISSUER, 'friendlyplay', 'secret', $tenantID, 'https://play.example.org/friendlyteam/callback'),
+            new Settings(self::ISSUER, 'friendlyplay', 'secret', $tenantID, 'https://play.example.org/friendlyhub/callback'),
             $http,
             null,
             new Psr16Cache(new ArrayAdapter())
@@ -91,7 +91,7 @@ class OidcClientTest extends TestCase
         $this->assertArrayNotHasKey('app_tenant', $q);
     }
 
-    public function testAuthorizationWithoutAnyTenantLeavesItToFriendlyTeam(): void
+    public function testAuthorizationWithoutAnyTenantLeavesItToFriendlyHub(): void
     {
         parse_str((string) parse_url($this->client(null)->authorization()['url'], PHP_URL_QUERY), $q);
         $this->assertArrayNotHasKey('tenant_id', $q);
@@ -99,7 +99,7 @@ class OidcClientTest extends TestCase
         $this->assertSame('friendlyplay', $q['client_id']);
     }
 
-    public function testCodeExchangeWithoutAnyTenantTakesWhatFriendlyTeamChose(): void
+    public function testCodeExchangeWithoutAnyTenantTakesWhatFriendlyHubChose(): void
     {
         $this->tokenClaims = ['tenant_id' => 12];
         $this->assertSame('abc', $this->client(null)->claimsForCode('c', 'v', 'n0')['sub']);

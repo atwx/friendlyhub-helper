@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Atwx\FriendlyTeam\Security;
+namespace Atwx\FriendlyHub\Security;
 
-use Atwx\FriendlyTeam\Oidc\OidcException;
+use Atwx\FriendlyHub\Oidc\OidcException;
 use SilverStripe\Core\Config\Configurable;
 use SilverStripe\Core\Injector\Injectable;
 use SilverStripe\ORM\FieldType\DBDatetime;
@@ -35,10 +35,10 @@ class MemberProvisioner
         if ($sub === '') {
             throw new OidcException('Missing sub.');
         }
-        $member = Member::get()->filter('FriendlyTeamSubject', $sub)->first();
+        $member = Member::get()->filter('FriendlyHubSubject', $sub)->first();
         if (!$member instanceof Member) {
             if (!static::config()->get('allow_provisioning')) {
-                throw new OidcException('No local member for this FriendlyTeam identity.');
+                throw new OidcException('No local member for this friendlyhub identity.');
             }
             $member = $this->create($sub, $claims);
         } else {
@@ -65,8 +65,8 @@ class MemberProvisioner
             'Email' => $email,
             'FirstName' => $this->text($claims['given_name'] ?? ''),
             'Surname' => $this->text($claims['family_name'] ?? ''),
-            'FriendlyTeamSubject' => $sub,
-            'FriendlyTeamSyncedAt' => DBDatetime::now()->getValue(),
+            'FriendlyHubSubject' => $sub,
+            'FriendlyHubSyncedAt' => DBDatetime::now()->getValue(),
         ]);
         // Nobody knows this password: not even a hash of the empty string is left over.
         $member->changePassword(bin2hex(random_bytes(32)), false);
@@ -81,7 +81,7 @@ class MemberProvisioner
                 $member->$field = $this->text($claims[$claim]);
             }
         }
-        $member->FriendlyTeamSyncedAt = DBDatetime::now()->getValue();
+        $member->FriendlyHubSyncedAt = DBDatetime::now()->getValue();
         $member->write();
     }
 

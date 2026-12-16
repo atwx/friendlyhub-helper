@@ -2,7 +2,7 @@
     "name": "atwx/friendlyhub-helper",
     "description": "friendlyhub sign-in for Silverstripe sites: an OpenID Connect client that adds a login option or replaces the login.",
     "type": "silverstripe-vendormodule",
-    "keywords": ["silverstripe", "oidc", "sso", "friendlyteam"],
+    "keywords": ["silverstripe", "oidc", "sso", "friendlyhub"],
     "license": "BSD-3-Clause",
     "require": {
         "php": "^8.3",
@@ -17,10 +17,13 @@
     },
     "autoload": {
         "psr-4": {
-            "Atwx\\FriendlyTeam\\": "src/",
-            "Atwx\\FriendlyTeam\\Tests\\": "tests/php/"
+            "Atwx\\FriendlyHub\\": "src/",
+            "Atwx\\FriendlyHub\\Tests\\": "tests/php/"
         }
     },
     "minimum-stability": "dev",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "suggest": {
+        "atwx/silverstripe-tenancy": "Ready-made tenants and roles for sites built on it (TenancyAppTenants, TenancyRoles)"
+    }
 }

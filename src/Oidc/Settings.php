@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Atwx\FriendlyTeam\Oidc;
+namespace Atwx\FriendlyHub\Oidc;
 
 use SilverStripe\Core\Environment;
 
 /**
  * Client settings, read from the environment (secrets never go into YAML):
  *
- *   FRIENDLYTEAM_ISSUER, FRIENDLYTEAM_CLIENT_ID, FRIENDLYTEAM_CLIENT_SECRET,
- *   optional FRIENDLYTEAM_TENANT_ID (a site without tenants of its own),
- *   optional FRIENDLYTEAM_REDIRECT_URI,
- *   FRIENDLYTEAM_POST_LOGOUT_REDIRECT_URI, FRIENDLYTEAM_SCOPES.
+ *   FRIENDLYHUB_ISSUER, FRIENDLYHUB_CLIENT_ID, FRIENDLYHUB_CLIENT_SECRET,
+ *   optional FRIENDLYHUB_TENANT_ID (a site without tenants of its own),
+ *   optional FRIENDLYHUB_REDIRECT_URI,
+ *   FRIENDLYHUB_POST_LOGOUT_REDIRECT_URI, FRIENDLYHUB_SCOPES.
  */
 class Settings
 {
@@ -28,18 +28,18 @@ class Settings
 
     public static function fromEnvironment(): ?self
     {
-        $issuer = rtrim(trim((string) Environment::getEnv('FRIENDLYTEAM_ISSUER')), '/');
-        $clientID = trim((string) Environment::getEnv('FRIENDLYTEAM_CLIENT_ID'));
-        $secret = (string) Environment::getEnv('FRIENDLYTEAM_CLIENT_SECRET');
-        $tenant = trim((string) Environment::getEnv('FRIENDLYTEAM_TENANT_ID'));
+        $issuer = rtrim(trim((string) Environment::getEnv('FRIENDLYHUB_ISSUER')), '/');
+        $clientID = trim((string) Environment::getEnv('FRIENDLYHUB_CLIENT_ID'));
+        $secret = (string) Environment::getEnv('FRIENDLYHUB_CLIENT_SECRET');
+        $tenant = trim((string) Environment::getEnv('FRIENDLYHUB_TENANT_ID'));
         if ($issuer === '' || $clientID === '' || $secret === '' || ($tenant !== '' && !ctype_digit($tenant))) {
             return null;
         }
-        $redirect = trim((string) Environment::getEnv('FRIENDLYTEAM_REDIRECT_URI'));
+        $redirect = trim((string) Environment::getEnv('FRIENDLYHUB_REDIRECT_URI'));
         if ($redirect === '') {
-            $redirect = \SilverStripe\Control\Director::absoluteURL('friendlyteam/callback');
+            $redirect = \SilverStripe\Control\Director::absoluteURL('friendlyhub/callback');
         }
-        $scopes = trim((string) Environment::getEnv('FRIENDLYTEAM_SCOPES')) ?: 'openid profile email';
+        $scopes = trim((string) Environment::getEnv('FRIENDLYHUB_SCOPES')) ?: 'openid profile email';
         $scopeList = preg_split('/\s+/', $scopes) ?: [];
         if (!in_array('openid', $scopeList, true)) {
             array_unshift($scopeList, 'openid');
@@ -64,7 +64,7 @@ class Settings
         if (!is_array($parts) || $host === '' || isset($parts['query']) || isset($parts['fragment'])
             || ($scheme !== 'https' && !($scheme === 'http' && $loopback))
         ) {
-            throw new OidcException('FRIENDLYTEAM_ISSUER must be an HTTPS URL.');
+            throw new OidcException('FRIENDLYHUB_ISSUER must be an HTTPS URL.');
         }
     }
 }
