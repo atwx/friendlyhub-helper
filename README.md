@@ -23,7 +23,7 @@ Register the site in friendlyhub as a client (redirect URI
 `https://<site>/friendlyhub/callback`, App-URL = the site's address), grant the people access, then set:
 
 ```dotenv
-FRIENDLYHUB_ISSUER="https://friendlyhub.atw.cx"
+FRIENDLYHUB_ISSUER="https://friendlyhub.eu"
 FRIENDLYHUB_CLIENT_ID="my-site"
 FRIENDLYHUB_CLIENT_SECRET="…"
 # optional
