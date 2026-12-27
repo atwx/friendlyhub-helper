@@ -8,6 +8,12 @@ use Atwx\SilverstripeFrontdeskKit\View\AppSwitcherFilter;
 use SilverStripe\Security\Member;
 use SilverStripe\Security\Security;
 
+// Silverstripe loads every class of a module when it builds its config; without the (optional) frontdesk kit
+// the missing interface would be a fatal error there.
+if (!interface_exists(AppSwitcherFilter::class)) {
+    return;
+}
+
 /**
  * For sites with the app switcher of atwx/silverstripe-frontdesk-kit: someone who signed in with friendlyhub sees
  * only the apps friendlyhub gave them (and this one), each linked to its sign-in with friendlyhub, with the icon
