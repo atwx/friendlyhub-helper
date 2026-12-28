@@ -399,6 +399,8 @@ class LoginFlowTest extends SapphireTest
         RoleMap::singleton()->apply($member, ['harmlos'], []);
         $this->assertSame([], $this->groupCodes($member), 'a group inheriting ADMIN needs admin: true');
 
+        // As in a real sign-in: nobody is signed in yet (the test runs as an administrator otherwise).
+        $this->logOut();
         RoleMap::singleton()->apply($member, ['administration'], []);
         $this->assertSame(['administrators'], $this->groupCodes($member));
     }

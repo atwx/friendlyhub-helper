@@ -72,7 +72,10 @@ class RoleMap implements AppRoles
         foreach ($managed as $id => $group) {
             $isIn = $member->Groups()->filter('ID', $id)->exists();
             if (isset($wanted[$id]) && !$isIn) {
-                $member->Groups()->add($group);
+                // Added from the group's side: $member->Groups()->add() silently refuses groups with ADMIN rights
+                // unless an administrator is signed in, and during a sign-in nobody is. Whether the role may give
+                // ADMIN rights has been checked above.
+                $group->DirectMembers()->add($member);
             } elseif (!isset($wanted[$id]) && $isIn) {
                 $member->Groups()->remove($group);
             }
