@@ -227,6 +227,22 @@ Atwx\FriendlyHub\Control\FriendlyHubController:
   allow_remember: false       # no "Keep me signed in" checkbox next to the button
 ```
 
+## Sites that already have members
+
+A member who existed before and has the same email address is not taken over at the sign-in; it is refused. Link
+them once, by a list from friendlyhub:
+
+```sh
+# in friendlyhub: everybody of a tenant, or everybody who may use the app
+vendor/bin/sake tasks:friendlyhub-identities --tenant=atw > identities.txt
+# on the site: shows what it would do, then does it
+vendor/bin/sake tasks:friendlyhub-link-members --file=identities.txt
+vendor/bin/sake tasks:friendlyhub-link-members --file=identities.txt --apply
+```
+
+Check the output of the dry run first (administrators are marked): whoever has the identity can sign in as that
+member. Existing links are never changed.
+
 ## Sessions and signing out
 
 - **Length:** a sign-in lasts at most 8 hours (`SessionMiddleware.max_session_hours`), unless the person
