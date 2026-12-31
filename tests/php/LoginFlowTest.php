@@ -17,6 +17,7 @@ use Atwx\FriendlyHub\Spaces\NoAppSpaces;
 use Atwx\FriendlyHub\Security\MemberProvisioner;
 use Atwx\FriendlyHub\Tenancy\AppTenants;
 use Atwx\FriendlyHub\Tenancy\NoAppTenants;
+use SilverStripe\Control\Director;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\Session;
 use SilverStripe\Core\Environment;
@@ -73,6 +74,46 @@ class LoginFlowTest extends SapphireTest
             rtrim(strtr(base64_encode(hash('sha256', $auth['verifier'], true)), '+/', '-_'), '='),
             $q['code_challenge']
         );
+    }
+
+    public function testReturnsToTheHostTheSignInStartedOn(): void
+    {
+        $this->assertSame('/spiele', $this->startedFrom('https://play.example.org/', '/spiele'));
+        $this->assertSame('', $this->startedFrom('https://play.example.org/', ''));
+        $this->assertSame(
+            'https://atw.example.org/spiele',
+            $this->startedFrom('https://atw.example.org/', '/spiele')
+        );
+        $this->assertSame('https://atw.example.org', $this->startedFrom('https://atw.example.org/', ''));
+        $this->assertSame(
+            'https://atw.example.org',
+            $this->startedFrom('https://atw.example.org/', 'https://evil.example/')
+        );
+    }
+
+    /**
+     * Where a sign-in started on this site leads back to.
+     */
+    private function startedFrom(string $site, string $backURL): string
+    {
+        Director::config()->set('alternate_base_url', $site);
+        Security::setCurrentUser(null);
+        $controller = new class extends FriendlyHubController {
+            protected function client(Settings $settings): OidcClient
+            {
+                return new class ($settings) extends OidcClient {
+                    public function discovery(string $key): string
+                    {
+                        return 'https://team.example.org/oidc/authorize';
+                    }
+                };
+            }
+        };
+        $request = new HTTPRequest('GET', 'friendlyhub/login', ['BackURL' => $backURL]);
+        $request->setSession(new Session([]));
+        $controller->setRequest($request);
+        $controller->login($request);
+        return (string) $request->getSession()->get(FriendlyHubController::SESSION_KEY)['back'];
     }
 
     public function testTenantsEndpointRefusesWithoutAValidToken(): void

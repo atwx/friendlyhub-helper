@@ -32,6 +32,10 @@ FRIENDLYHUB_SCOPES="openid profile email"
 FRIENDLYHUB_TENANT_ID="1"   # only for a site without tenants of its own
 ```
 
+A site with a subdomain per tenant and a session cookie shared by all of them (atwx/silverstripe-shared-login) sets
+`FRIENDLYHUB_REDIRECT_URI` to one address on its main host; only that one is registered in friendlyhub, and people
+come back to the subdomain they started on. Without a shared cookie every host needs its own registered redirect URI.
+
 Without the three required variables the option is not offered at all. The issuer must be
 HTTPS (plain HTTP only for `localhost` / `*.ddev.site`).
 

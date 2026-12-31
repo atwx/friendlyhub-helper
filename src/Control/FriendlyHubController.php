@@ -102,7 +102,7 @@ class FriendlyHubController extends Controller
             'nonce' => $auth['nonce'],
             'verifier' => $auth['verifier'],
             'app_tenant' => (string) $appTenant,
-            'back' => $this->safeBackURL((string) $request->requestVar('BackURL')),
+            'back' => $this->returnTo($settings, $this->safeBackURL((string) $request->requestVar('BackURL'))),
             'remember' => static::config()->get('allow_remember') && (string) $request->requestVar('Remember') === '1',
             'expires' => time() + self::LIFETIME,
         ]);
@@ -328,6 +328,19 @@ class FriendlyHubController extends Controller
     protected function safeBackURL(string $url): string
     {
         return $url !== '' && Director::is_site_url($url) && !str_starts_with($url, '//') ? $url : '';
+    }
+
+    /**
+     * Several hosts (e.g. a subdomain per tenant, with a shared session cookie) may use one redirect URI on a
+     * central host: the full address is kept then, so that people come back to the host they started on.
+     */
+    private function returnTo(Settings $settings, string $back): string
+    {
+        $callbackHost = strtolower((string) parse_url($settings->redirectURI, PHP_URL_HOST));
+        if ($callbackHost === strtolower((string) Director::hostName())) {
+            return $back;
+        }
+        return (string) Director::absoluteURL($back !== '' ? $back : Director::baseURL());
     }
 
     /**
