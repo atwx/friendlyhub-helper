@@ -112,6 +112,11 @@ Atwx\FriendlyHub\Roles\TenancyRoles:
   ranking: [owner, editor, viewer]   # strongest first; default: the order of TenantMembership.roles
 ```
 
+**Platform staff of friendlyhub** may sign in at the tenant of any customer (`app_tenant`) when one of their own
+tenants gives them the site. The claim `platform_sign_in: true` says so: roles and spaces then apply to the
+site's tenants of their own tenant (`app_tenants`), no membership is made in the customer's. The site has the
+last word: without its permission for all tenants (`TENANCY_ACCESS_ALL` or `ADMIN`) the sign-in is refused.
+
 friendlyhub also names all of the site's tenants the person may use, through any of their friendlyhub
 tenants (`all_app_tenants`), and all the site's tenants it knows at all (`managed_app_tenants`);
 `TenancyRoles` takes away their memberships in the other tenants it knows. A tenant created on the site

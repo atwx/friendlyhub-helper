@@ -150,16 +150,24 @@ class FriendlyHubController extends Controller
                 (string) ($pending['app_tenant'] ?? '')
             );
             $this->lastIdToken = $client->lastIdToken();
-            $roles = $this->grantedRoles($claims);
+            // Platform staff of friendlyhub at a tenant they were given nothing in: roles and spaces are those of
+            // their own tenants (`app_tenants`) and must not become a membership in the one they came for.
+            $platform = ($claims['platform_sign_in'] ?? false) === true;
+            $granted = $platform ? array_diff_key($claims, ['app_tenant' => true]) : $claims;
+            $roles = $this->grantedRoles($granted);
             if ($roles === []) {
-                $this->takeAwayRoles($claims);
+                $this->takeAwayRoles($granted);
                 return $this->fail($request, 'friendlyhub gave no role for this site.', true);
             }
             $member = MemberProvisioner::singleton()->memberFor($claims);
-            Grants::singleton()->apply($member, $roles ?? [], $claims);
+            Grants::singleton()->apply($member, $roles ?? [], $granted);
             SuiteApps::singleton()->remember($member, $claims);
             // The site's tenant of this sign-in (the one friendlyhub chose, the last used one among several).
-            TenantChooser::singleton()->open($member, $claims);
+            $opened = TenantChooser::singleton()->open($member, $claims);
+            if ($platform && $opened === null) {
+                // friendlyhub lets platform staff in, the site has the last word on its tenant.
+                return $this->fail($request, 'Platform staff without access to the tenant here.', true);
+            }
             // The site may act on what friendlyhub says beyond roles, spaces and the tenant.
             $member->extend('onFriendlyHubSignIn', $claims);
         } catch (Throwable $exception) {

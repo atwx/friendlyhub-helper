@@ -7,6 +7,8 @@ namespace Atwx\FriendlyHub\Tests;
 use Atwx\FriendlyHub\Control\FriendlyHubController;
 use Atwx\FriendlyHub\Oidc\Http;
 use Atwx\FriendlyHub\Oidc\OidcClient;
+use Atwx\FriendlyHub\Oidc\Settings;
+use Atwx\FriendlyHub\Roles\AppRoles;
 use SilverStripe\Core\Environment;
 use Atwx\FriendlyHub\Roles\TenancyRoles;
 use Atwx\FriendlyHub\Tenancy\TenancyAppTenants;
@@ -21,7 +23,9 @@ use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\Session;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\Dev\SapphireTest;
+use SilverStripe\Security\Group;
 use SilverStripe\Security\Member;
+use SilverStripe\Security\Permission;
 
 /**
  * The ready-made implementations for sites built on atwx/silverstripe-tenancy (skipped without it).
@@ -117,6 +121,92 @@ class TenancyTest extends SapphireTest
         } finally {
             $controller->popCurrent();
         }
+    }
+
+    /**
+     * The callback of a sign-in of friendlyhub's platform staff at "ljr", with the access of their own tenant "atw".
+     */
+    private function platformCallback(string $subject): Session
+    {
+        foreach ([
+            'FRIENDLYHUB_ISSUER' => 'https://team.example.org',
+            'FRIENDLYHUB_CLIENT_ID' => 'friendlydesk',
+            'FRIENDLYHUB_CLIENT_SECRET' => 'secret',
+            'FRIENDLYHUB_REDIRECT_URI' => 'https://desk.example.org/friendlyhub/callback',
+        ] as $name => $value) {
+            Environment::setEnv($name, $value);
+        }
+        Injector::inst()->registerService(new TenancyAppTenants(), AppTenants::class);
+        Injector::inst()->registerService(new TenancyRoles(), AppRoles::class);
+        $controller = new class extends FriendlyHubController {
+            public string $subject = '';
+
+            protected function client(Settings $settings): OidcClient
+            {
+                $client = new class ($settings) extends OidcClient {
+                    public string $subject = '';
+
+                    public function claimsForCode(string $code, string $codeVerifier, string $nonce, ?string $appTenantKey = null): array
+                    {
+                        return [
+                            'sub' => $this->subject, 'email' => $this->subject . '@example.org', 'sid' => 's',
+                            'app_tenant' => 'ljr', 'platform_sign_in' => true, 'app_tenants' => ['atw'],
+                            'all_app_tenants' => ['atw'], 'managed_app_tenants' => ['atw', 'ljr'], 'roles' => ['owner'],
+                        ];
+                    }
+                };
+                $client->subject = $this->subject;
+                return $client;
+            }
+        };
+        $controller->subject = $subject;
+        $request = new HTTPRequest('GET', 'friendlyhub/callback', ['state' => 'st', 'code' => 'c']);
+        $session = new Session([]);
+        $session->set(FriendlyHubController::SESSION_KEY, [
+            'state' => 'st', 'nonce' => 'no', 'verifier' => 'v', 'app_tenant' => 'ljr', 'back' => '', 'expires' => time() + 60,
+        ]);
+        $request->setSession($session);
+        $controller->setRequest($request);
+        $controller->pushCurrent();
+        try {
+            $controller->callback($request);
+        } finally {
+            $controller->popCurrent();
+        }
+        return $session;
+    }
+
+    public function testPlatformStaffOpenACustomersTenantWithoutBecomingAMember(): void
+    {
+        $atw = $this->tenant('atw');
+        $ljr = $this->tenant('ljr');
+        $staff = $this->member();
+        $staff->FriendlyHubSubject = 'sub-staff';
+        $staff->write();
+        $group = Group::create(['Title' => 'Staff']);
+        $group->write();
+        $group->Members()->add($staff);
+        Permission::grant((int) $group->ID, Tenant::PERMISSION_ALL);
+
+        $session = $this->platformCallback('sub-staff');
+
+        $this->assertSame('s', $session->get(FriendlyHubController::SESSION_SID_KEY), 'signed in');
+        $this->assertSame((int) $ljr->ID, (int) $session->get(SessionStrategy::SESSION_KEY));
+        $this->assertSame('owner', $this->role($atw, $staff));
+        $this->assertNull($this->role($ljr, $staff));
+    }
+
+    public function testPlatformStaffWithoutThePermissionHereAreRefused(): void
+    {
+        $this->tenant('atw');
+        $ljr = $this->tenant('ljr');
+
+        $session = $this->platformCallback('sub-other');
+
+        $this->assertNull($session->get(FriendlyHubController::SESSION_SID_KEY), 'not signed in');
+        $this->assertNotEmpty($session->get('Security.Message.message'));
+        $member = Member::get()->filter('FriendlyHubSubject', 'sub-other')->first();
+        $this->assertNull($this->role($ljr, $member));
     }
 
     public function testMembershipsInTenantsFriendlyHubNoLongerNamesAreTakenAway(): void

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Atwx\FriendlyHub\Tenancy;
 
 use Atwx\Tenancy\Model\Tenant;
-use Atwx\Tenancy\Model\TenantMembership;
 use Atwx\Tenancy\Resolver\SessionStrategy;
 use Atwx\Tenancy\TenantResolver;
 use Atwx\Tenancy\TenantScope;
@@ -17,7 +16,8 @@ use SilverStripe\Security\Member;
 /**
  * AppTenants for sites built on atwx/silverstripe-tenancy: the tenants are the active ones with a slug (the key).
  * The last used tenant is `Member.LastTenantID` where the site keeps one, else the tenant in the session; opening
- * a tenant needs a membership and remembers it in the session (and in LastTenantID, where there is one).
+ * a tenant needs access to it (a membership, or the site's permission for all tenants) and remembers it in the
+ * session (and in LastTenantID, where there is one).
  */
 class TenancyAppTenants implements AppTenants
 {
@@ -62,10 +62,7 @@ class TenancyAppTenants implements AppTenants
     {
         $tenant = TenantScope::withoutScope(function () use ($key, $member): ?Tenant {
             $tenant = Tenant::get()->filter(['Slug' => $key, 'Active' => true])->first();
-            return $tenant instanceof Tenant && TenantMembership::get()->filter([
-                'TenantID' => (int) $tenant->ID,
-                'MemberID' => (int) $member->ID,
-            ])->exists() ? $tenant : null;
+            return $tenant instanceof Tenant && $tenant->canAccess($member) ? $tenant : null;
         });
         if (!$tenant) {
             return false;

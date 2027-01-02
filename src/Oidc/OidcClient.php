@@ -42,7 +42,8 @@ class OidcClient
     {
         if ($appTenantKey !== null && $appTenantKey !== '') {
             // The site's own tenant; friendlyhub maps it to its tenant.
-            $tenant = ['app_tenant' => $appTenantKey];
+            // `platform_sign_in`: this version knows the claim of the same name (FriendlyHubController::callback()).
+            $tenant = ['app_tenant' => $appTenantKey, 'platform_sign_in' => '1'];
         } elseif ($this->settings->tenantID !== null) {
             $tenant = ['tenant_id' => $this->settings->tenantID];
         } else {
